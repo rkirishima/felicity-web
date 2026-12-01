@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
   const q = quote(items, special, terms);
 
   // はじめてのご注文はお試しとして100gから。2回目からは取引先の最低ロット。
-  const minKg = effectiveMinOrderKg(account.min_order_kg, await isFirstOrder(supabase, account.code));
+  const minKg = effectiveMinOrderKg(account.min_order_kg, await isFirstOrder(supabase, account.code), terms.orderStepKg);
   if (q.totalKg < minKg) {
     return NextResponse.json({ error: `ご注文は合計${formatKg(minKg)}から承ります。` }, { status: 400 });
   }
