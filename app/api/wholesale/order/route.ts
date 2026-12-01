@@ -6,6 +6,7 @@ import {
   createSquareWholesaleOrder,
   currentAccount,
   extraBeansOf,
+  onlyBeansOf,
   isFirstOrder,
   serviceClient,
   specialPricingOf,
@@ -54,11 +55,12 @@ export async function POST(request: NextRequest) {
 
   const special = specialPricingOf(account);
   const extraBeans = extraBeansOf(account);
+  const onlyBeans = onlyBeansOf(account);
 
   // 取引先限定の銘柄は、許可されていない先から slug を直接投げられても通さない。
   const notAllowed = items.find((it: { slug?: string; kg?: number }) => {
     const bean = it?.slug ? beanBySlug(it.slug) : undefined;
-    return bean && Number(it.kg) > 0 && !canOrderBean(bean, extraBeans);
+    return bean && Number(it.kg) > 0 && !canOrderBean(bean, extraBeans, onlyBeans);
   });
   if (notAllowed) {
     return NextResponse.json({ error: 'お取り扱いのない銘柄が含まれています。' }, { status: 400 });

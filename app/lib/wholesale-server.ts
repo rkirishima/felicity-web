@@ -21,6 +21,8 @@ export type AccountRecord = {
   min_order_kg: number | null;
   /** 価格表外で、この取引先にだけ出している銘柄の slug。 */
   extra_beans: string[] | null;
+  /** 空でなければ、この取引先にはこの銘柄だけを出す（価格表は出さない）。 */
+  only_beans: string[] | null;
   free_shipping: boolean;
   delivery_method: DeliveryMethod;
   active: boolean;
@@ -47,7 +49,7 @@ export async function currentAccount(
   const { data } = await supabase
     .from('wholesale_accounts')
     .select(
-      'code, company, contact_name, email, phone, special_prices, min_order_kg, extra_beans, free_shipping, delivery_method, active'
+      'code, company, contact_name, email, phone, special_prices, min_order_kg, extra_beans, only_beans, free_shipping, delivery_method, active'
     )
     .eq('code', session.code)
     .maybeSingle();
@@ -73,6 +75,12 @@ export function specialPricingOf(account: AccountRecord): BeanPrices | null {
 export function extraBeansOf(account: AccountRecord): string[] {
   return Array.isArray(account.extra_beans)
     ? account.extra_beans.filter((slug): slug is string => typeof slug === 'string')
+    : [];
+}
+
+export function onlyBeansOf(account: AccountRecord): string[] {
+  return Array.isArray(account.only_beans)
+    ? account.only_beans.filter((slug): slug is string => typeof slug === 'string')
     : [];
 }
 
