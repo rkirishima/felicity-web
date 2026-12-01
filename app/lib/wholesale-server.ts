@@ -7,7 +7,7 @@
 import { cookies } from 'next/headers';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { WHOLESALE_COOKIE, verifySession } from '@/app/lib/wholesale-auth';
-import { orderStepKg, type BeanPrices, type DeliveryMethod, type QuoteTerms } from '@/app/lib/wholesale';
+import { minBeanKg, type BeanPrices, type DeliveryMethod, type QuoteTerms } from '@/app/lib/wholesale';
 
 export type AccountRecord = {
   code: string;
@@ -23,8 +23,8 @@ export type AccountRecord = {
   extra_beans: string[] | null;
   /** 空でなければ、この取引先にはこの銘柄だけを出す（価格表は出さない）。 */
   only_beans: string[] | null;
-  /** 数量の刻み(kg)。既定0.1。 */
-  order_step_kg: number | string | null;
+  /** 1銘柄あたりの最低数量(kg)。既定0.1。 */
+  min_bean_kg: number | string | null;
   free_shipping: boolean;
   delivery_method: DeliveryMethod;
   active: boolean;
@@ -51,7 +51,7 @@ export async function currentAccount(
   const { data } = await supabase
     .from('wholesale_accounts')
     .select(
-      'code, company, contact_name, email, phone, special_prices, min_order_kg, extra_beans, only_beans, order_step_kg, free_shipping, delivery_method, active'
+      'code, company, contact_name, email, phone, special_prices, min_order_kg, extra_beans, only_beans, min_bean_kg, free_shipping, delivery_method, active'
     )
     .eq('code', session.code)
     .maybeSingle();
@@ -106,7 +106,7 @@ export function termsOf(account: AccountRecord): QuoteTerms {
   return {
     freeShipping: account.free_shipping,
     deliveryMethod: account.delivery_method,
-    orderStepKg: orderStepKg(account.order_step_kg),
+    minBeanKg: minBeanKg(account.min_bean_kg),
   };
 }
 
