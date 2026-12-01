@@ -81,6 +81,8 @@ export type WholesaleNotification = {
   phone?: string;
   shippingAddress?: string;
   lines: { name: string; kg: number; unitPrice: number; amount: number }[];
+  /** 豆以外の請求（初回の器具代など）。 */
+  extras?: { name: string; qty: number; unitPrice: number; amount: number }[];
   totalKg: number;
   totalGreenKg: number;
   subtotal: number;
@@ -116,6 +118,13 @@ export async function notifyWholesaleOrderToTelegram(order: WholesaleNotificatio
     `合計: ${order.totalKg}kg（税抜 ¥${order.subtotal.toLocaleString('ja-JP')}／税込 ¥${order.amount.toLocaleString('ja-JP')}）`,
     `必要生豆: 約${order.totalGreenKg}kg`,
   ];
+  if (order.extras && order.extras.length > 0) {
+    lines.push(
+      '',
+      '器具代など（10%）:',
+      ...order.extras.map((e) => `・${e.name} ×${e.qty} @¥${e.unitPrice.toLocaleString('ja-JP')} = ¥${e.amount.toLocaleString('ja-JP')}`),
+    );
+  }
 
   if (order.contactName) lines.push('', `担当: ${order.contactName}`);
   if (order.email) lines.push(`メール: ${order.email}`);

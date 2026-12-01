@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { notifyOrderToTelegram } from '@/lib/telegram';
+import { settleBilledExtras } from '@/app/lib/wholesale-server';
 
 export async function POST(request: NextRequest) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
@@ -34,12 +35,17 @@ export async function POST(request: NextRequest) {
           process.env.NEXT_PUBLIC_SUPABASE_URL!,
           process.env.SUPABASE_SERVICE_ROLE_KEY!
         );
-        const { error } = await supabase
+        const { data: updated, error } = await supabase
           .from('wholesale_orders')
           .update({ status: 'paid', paid_at: new Date().toISOString() })
           .eq('id', wholesaleOrderId)
-          .neq('status', 'paid');
+          .neq('status', 'paid')
+          .select('account_code, extras');
         if (error) console.error('[wholesale] webhook paid-update failed:', error);
+        // confirm を通らなかったときも、乗せた器具代などを未請求から消す。
+        for (const row of updated ?? []) {
+          await settleBilledExtras(supabase, row.account_code, row.extras);
+        }
       }
       return NextResponse.json({ received: true });
     }

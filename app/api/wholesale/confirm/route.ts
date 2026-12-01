@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { notifyWholesaleOrderToTelegram } from '@/lib/telegram';
-import { createSquareWholesaleOrder, currentAccount, serviceClient } from '@/app/lib/wholesale-server';
+import { createSquareWholesaleOrder, currentAccount, serviceClient, settleBilledExtras } from '@/app/lib/wholesale-server';
 
 export async function POST(request: NextRequest) {
   const supabase = serviceClient();
@@ -66,6 +66,8 @@ export async function POST(request: NextRequest) {
     })
     .eq('id', order.id);
 
+  await settleBilledExtras(supabase, order.account_code, order.extras);
+
   await notifyWholesaleOrderToTelegram({
     orderId: order.id,
     paymentMethod: 'card',
@@ -75,6 +77,7 @@ export async function POST(request: NextRequest) {
     phone: order.phone,
     shippingAddress: order.shipping_address,
     lines: order.items,
+    extras: order.extras ?? [],
     totalKg: order.total_kg,
     totalGreenKg: order.total_green_kg,
     subtotal: order.subtotal,

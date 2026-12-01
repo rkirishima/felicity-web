@@ -25,6 +25,9 @@ export type DocOrder = {
   paid_at: string | null;
   payment_method: string;
   items: { name: string; nameJa?: string; kg: number; unitPrice: number; amount: number }[];
+  /** 豆以外の請求（器具代など、10%対象）。古い注文には無い。 */
+  extras?: { name: string; qty: number; unitPrice: number; amount: number }[] | null;
+  extras_subtotal?: number | null;
   subtotal: number;
   shipping: number;
   tax_goods: number;
@@ -94,8 +97,12 @@ function Issuer() {
 }
 
 function LinesAndTotals({ order }: { order: DocOrder }) {
+  const extras = order.extras ?? [];
+  const extrasSubtotal = order.extras_subtotal ?? 0;
   const goodsTotal = order.subtotal + order.tax_goods;
-  const shippingTotal = order.shipping + order.tax_shipping;
+  // 10%対象は送料と器具代など。消費税は税率ごとにまとめて1回だけ端数処理済み。
+  const tenBase = order.shipping + extrasSubtotal;
+  const tenTotal = tenBase + order.tax_shipping;
   return (
     <>
       <View style={s.table}>
@@ -113,6 +120,14 @@ function LinesAndTotals({ order }: { order: DocOrder }) {
             <Text style={s.cAmt}>{yen(it.amount)}</Text>
           </View>
         ))}
+        {extras.map((e, i) => (
+          <View style={s.tr} key={`x${i}`}>
+            <Text style={s.cName}>{e.name}</Text>
+            <Text style={s.cKg}>{e.qty}</Text>
+            <Text style={s.cUnit}>{yen(e.unitPrice)}</Text>
+            <Text style={s.cAmt}>{yen(e.amount)}</Text>
+          </View>
+        ))}
         {order.shipping > 0 && (
           <View style={s.tr}>
             <Text style={s.cName}>送料</Text>
@@ -126,15 +141,15 @@ function LinesAndTotals({ order }: { order: DocOrder }) {
       <View style={s.totals}>
         <View style={s.tRow}><Text>8%対象（税抜）</Text><Text>{yen(order.subtotal)}</Text></View>
         <View style={s.tRow}><Text>　消費税（8%）</Text><Text>{yen(order.tax_goods)}</Text></View>
-        {order.shipping > 0 && (
+        {tenBase > 0 && (
           <>
-            <View style={s.tRow}><Text>10%対象（税抜）</Text><Text>{yen(order.shipping)}</Text></View>
+            <View style={s.tRow}><Text>10%対象（税抜）</Text><Text>{yen(tenBase)}</Text></View>
             <View style={s.tRow}><Text>　消費税（10%）</Text><Text>{yen(order.tax_shipping)}</Text></View>
           </>
         )}
         <View style={s.tTotal}><Text>合計（税込）</Text><Text>{yen(order.amount)}</Text></View>
         <View style={[s.tRow, { marginTop: 4, color: '#555' }]}>
-          <Text>内訳：8%対象 {yen(goodsTotal)}{order.shipping > 0 ? `／10%対象 ${yen(shippingTotal)}` : ''}</Text>
+          <Text>内訳：8%対象 {yen(goodsTotal)}{tenBase > 0 ? `／10%対象 ${yen(tenTotal)}` : ''}</Text>
         </View>
       </View>
       <Text style={s.footnote}>※は軽減税率（8%）対象品目です。</Text>
@@ -185,7 +200,9 @@ export function Receipt({ order }: { order: DocOrder }) {
           <Text style={s.amountLabel}>金額</Text>
           <Text style={s.amountValue}>{yen(order.amount)} -</Text>
         </View>
-        <Text style={s.note}>但し　コーヒー豆代として（{method}にて）</Text>
+        <Text style={s.note}>
+          但し　{(order.extras ?? []).length > 0 ? 'コーヒー豆代・器具代として' : 'コーヒー豆代として'}（{method}にて）
+        </Text>
         <Text style={[s.note, { fontSize: 9, color: '#555' }]}>上記正に領収いたしました。</Text>
 
         <LinesAndTotals order={order} />

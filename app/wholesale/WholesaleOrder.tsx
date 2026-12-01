@@ -26,6 +26,7 @@ import {
   unitPrice,
   yen,
   type BeanPrices,
+  type ExtraCharge,
   type DeliveryMethod,
   type FreeShippingHint,
   type RoastLabel,
@@ -59,6 +60,8 @@ export type WholesaleAccount = {
   minBeanKg?: number;
   /** 銘柄ごとの最低数量の上書き { slug: kg }。 */
   beanMinOverrides?: Record<string, number>;
+  /** 未請求の器具代など。今回のご注文に必ず乗る（外せない）。 */
+  pendingExtras?: ExtraCharge[];
   freeShipping: boolean;
   deliveryMethod: DeliveryMethod;
 };
@@ -106,8 +109,9 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
       deliveryMethod: account.deliveryMethod,
       minBeanKg: beanMin,
       beanMinOverrides: account.beanMinOverrides,
+      extras: account.pendingExtras,
     }),
-    [account.freeShipping, account.deliveryMethod, beanMin, account.beanMinOverrides],
+    [account.freeShipping, account.deliveryMethod, beanMin, account.beanMinOverrides, account.pendingExtras],
   );
   const minFor = (slug: string) => beanMinFor(slug, terms);
   const handDelivery = account.deliveryMethod === 'hand_delivery';
@@ -311,6 +315,8 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
             ))}
           </div>
         </section>
+
+        {q.extras.length > 0 && <ExtrasSection q={q} />}
 
         <OrderTerms minKg={regularMinKg} beanMin={beanMin} trialMin={trialMinKg(terms)} minExceptions={minExceptions} freeShipping={account.freeShipping} handDelivery={handDelivery} />
 
@@ -674,8 +680,11 @@ function OrderSummary({ q, hint }: { q: ReturnType<typeof quote>; hint: FreeShip
                 label={`送料（税抜・${q.shippingLabel}）`}
                 value={q.shipping === 0 ? '無料' : yen(q.shipping)}
               />
+              {q.extras.length > 0 && <Row label="器具代（税抜）" value={yen(q.extrasSubtotal)} />}
               <Row label="消費税（商品 8%）" value={yen(q.taxGoods)} />
-              {q.taxShipping > 0 && <Row label="消費税（送料 10%）" value={yen(q.taxShipping)} />}
+              {q.taxShipping > 0 && (
+                <Row label={q.extras.length > 0 ? '消費税（器具・送料 10%）' : '消費税（送料 10%）'} value={yen(q.taxShipping)} />
+              )}
               <div className="flex justify-between pt-3 border-t border-[#DDD5C5] text-[17px] text-[#2C2416]">
                 <span className="font-light">合計（税込）</span>
                 <span className="font-mono">{yen(q.total)}</span>
@@ -692,6 +701,41 @@ function OrderSummary({ q, hint }: { q: ReturnType<typeof quote>; hint: FreeShip
             )}
           </>
         )}
+      </div>
+    </section>
+  );
+}
+
+// 初回納品の器具代など。チェックは外せない — 今回のお支払いに必ず含まれる。
+function ExtrasSection({ q }: { q: ReturnType<typeof quote> }) {
+  const tax = Math.round(q.extrasSubtotal * 0.1);
+  return (
+    <section className="max-w-5xl mx-auto px-6 pt-20">
+      <p className={eyebrow}>Equipment</p>
+      <h2 className="mt-3 text-[clamp(22px,3vw,30px)] font-light text-[#2C2416] tracking-tight">初回納品の器具代</h2>
+      <p className="mt-4 max-w-2xl text-[14px] text-[#8C7B6B] font-light leading-relaxed">
+        先日お届けしたコーヒー器具の代金です。今回のご注文と一緒にお支払いいただきます（外すことはできません）。
+      </p>
+      <div className={`${panel} mt-8 p-6 sm:p-8`}>
+        <label className="flex items-start gap-3 text-[14px] text-[#2C2416]">
+          <input type="checkbox" checked readOnly disabled className="mt-1 h-4 w-4 accent-[#2E4A3E]" />
+          <span>器具代を今回のお支払いに含める（必須）</span>
+        </label>
+        <div className="mt-5 space-y-2">
+          {q.extras.map((e, i) => (
+            <div key={i} className="flex justify-between gap-4 text-[14px] text-[#2C2416] font-light">
+              <span>
+                {e.name} <span className="text-[#8C7B6B] font-mono">×{e.qty} @{yen(e.unitPrice)}</span>
+              </span>
+              <span className="font-mono">{yen(e.amount)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 pt-4 border-t border-[#DDD5C5] space-y-1 text-[14px]">
+          <Row label="器具代 小計（税抜）" value={yen(q.extrasSubtotal)} />
+          <Row label="消費税（10%）" value={yen(tax)} />
+          <Row label="器具代 合計（税込）" value={yen(q.extrasSubtotal + tax)} />
+        </div>
       </div>
     </section>
   );
