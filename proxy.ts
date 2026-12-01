@@ -17,6 +17,8 @@ const WHOLESALE_PUBLIC = [
   '/wholesale/signup',
   '/api/wholesale/signup',
   '/wholesale/approve',
+  // 管理者の下見。URL の鍵（wholesale_accounts.preview_token）で守る（注文は送信できない）。
+  '/wholesale/preview',
 ];
 
 export async function proxy(request: NextRequest) {

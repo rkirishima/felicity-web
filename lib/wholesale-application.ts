@@ -32,6 +32,16 @@ export function approvalUrl(code: string): string {
   return `${SITE}/wholesale/approve?${q}`;
 }
 
+// 管理者用の下見リンク。取引先のパスワードなしで、その先の注文画面を
+// 「注文は送信されない」状態で開く。鍵は wholesale_accounts.preview_token
+// （取引先ごとのランダム値、service role からしか読めない）。NULL なら開かない。
+export function verifyPreviewToken(stored: string | null | undefined, given: string): boolean {
+  if (!stored) return false;
+  const expected = Buffer.from(stored);
+  const actual = Buffer.from(given);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 // --- Emails -------------------------------------------------------------
 
 function esc(v: unknown): string {
