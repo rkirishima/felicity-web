@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { beanBySlug, canOrderBean, effectiveMinOrderKg, formatKg, isHandDelivery, isOrderable, quote } from '@/app/lib/wholesale';
+import { beanBySlug, beanMinFor, trialMinKg, canOrderBean, effectiveMinOrderKg, formatKg, isHandDelivery, isOrderable, quote } from '@/app/lib/wholesale';
 import { notifyWholesaleOrderToTelegram } from '@/lib/telegram';
 import {
   createSquareWholesaleOrder,
@@ -67,15 +67,14 @@ export async function POST(request: NextRequest) {
   }
 
   // 1銘柄の最低数量（自由丁は500g）に届かない明細は quote() が落とすので、ここで名指しで返す。
-  const beanMin = terms.minBeanKg ?? 0.1;
   const underMin = items.find((it: { slug?: string; kg?: number }) => {
     const kg = Number(it?.kg);
-    return it?.slug && beanBySlug(it.slug) && kg > 0 && kg + 1e-9 < beanMin;
+    return it?.slug && beanBySlug(it.slug) && kg > 0 && kg + 1e-9 < beanMinFor(it.slug, terms);
   });
   if (underMin) {
     const bean = beanBySlug(underMin.slug)!;
     return NextResponse.json(
-      { error: `${bean.nameJa}は1銘柄${formatKg(beanMin)}から承ります。` },
+      { error: `${bean.nameJa}は${formatKg(beanMinFor(bean.slug, terms))}から承ります。` },
       { status: 400 },
     );
   }
@@ -99,7 +98,7 @@ export async function POST(request: NextRequest) {
   const q = quote(items, special, terms);
 
   // はじめてのご注文はお試しとして100gから。2回目からは取引先の最低ロット。
-  const minKg = effectiveMinOrderKg(account.min_order_kg, await isFirstOrder(supabase, account.code), terms.minBeanKg);
+  const minKg = effectiveMinOrderKg(account.min_order_kg, await isFirstOrder(supabase, account.code), trialMinKg(terms));
   if (q.totalKg < minKg) {
     return NextResponse.json({ error: `ご注文は合計${formatKg(minKg)}から承ります。` }, { status: 400 });
   }

@@ -16,6 +16,8 @@ import {
   formatKg,
   toOrderKg,
   minBeanKg,
+  beanMinFor,
+  trialMinKg,
   MIN_KG_PER_BEAN,
   SHIPPING_BOXES,
   beansFor,
@@ -55,6 +57,8 @@ export type WholesaleAccount = {
   onlyBeans?: string[];
   /** 1銘柄あたりの最低数量(kg)。既定0.1（100g）。その上は100g単位。 */
   minBeanKg?: number;
+  /** 銘柄ごとの最低数量の上書き { slug: kg }。 */
+  beanMinOverrides?: Record<string, number>;
   freeShipping: boolean;
   deliveryMethod: DeliveryMethod;
 };
@@ -97,13 +101,19 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
   );
   const beanMin = minBeanKg(account.minBeanKg);
   const terms = useMemo(
-    () => ({ freeShipping: account.freeShipping, deliveryMethod: account.deliveryMethod, minBeanKg: beanMin }),
-    [account.freeShipping, account.deliveryMethod, beanMin],
+    () => ({
+      freeShipping: account.freeShipping,
+      deliveryMethod: account.deliveryMethod,
+      minBeanKg: beanMin,
+      beanMinOverrides: account.beanMinOverrides,
+    }),
+    [account.freeShipping, account.deliveryMethod, beanMin, account.beanMinOverrides],
   );
+  const minFor = (slug: string) => beanMinFor(slug, terms);
   const handDelivery = account.deliveryMethod === 'hand_delivery';
   // サーバー側でも同じ値で弾く。ここは入力を止めるためだけのもの。
   const firstOrder = account.firstOrder ?? false;
-  const minKg = effectiveMinOrderKg(account.minOrderKg, firstOrder, beanMin);
+  const minKg = effectiveMinOrderKg(account.minOrderKg, firstOrder, trialMinKg(terms));
   const regularMinKg = minOrderKg(account.minOrderKg);
   const q = useMemo(() => quote(items, account.specialPricing, terms), [items, account.specialPricing, terms]);
   // 価格表の銘柄＋この取引先にだけ出している豆。
@@ -113,6 +123,11 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
   );
   // 専用ラインナップ（ブレンド中心）の取引先には、産地のフレーバーマップは出さない。
   const exclusive = (account.onlyBeans?.length ?? 0) > 0;
+  // 「（コロンビア デカフェは300gから）」— 既定と違う最低数量の銘柄だけ添える。
+  const minExceptions = beans
+    .filter((b) => minFor(b.slug) !== beanMin)
+    .map((b) => `（${b.nameJa}は${formatKg(minFor(b.slug))}から）`)
+    .join('');
 
   // 送料無料ラインの手前で止まっている注文にだけ、あといくらで送料が消えるかを出す。
   const hint = useMemo(
@@ -139,15 +154,16 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
   const bumpKg = (slug: string, direction: 1 | -1) =>
     updateKg(slug, (current) => {
       // 1銘柄の最低数量（自由丁は500g）をまたぐときは、0 ↔ 最低数量へ飛ばす。
-      if (direction > 0 && current < beanMin) return beanMin + 1e-9;
-      if (direction < 0 && current <= beanMin) return 0;
+      const min = minFor(slug);
+      if (direction > 0 && current < min) return min + 1e-9;
+      if (direction < 0 && current <= min) return 0;
       const delta = (direction > 0 ? current < 1 : current <= 1) ? MIN_KG_PER_BEAN : 1;
       return current + direction * delta + 1e-9;
     });
 
   function validate(): string | null {
-    const under = beans.find((b) => (kgBySlug[b.slug] ?? 0) > 0 && kgBySlug[b.slug] + 1e-9 < beanMin);
-    if (under) return `${under.nameJa}は1銘柄${formatKg(beanMin)}から承ります。`;
+    const under = beans.find((b) => (kgBySlug[b.slug] ?? 0) > 0 && kgBySlug[b.slug] + 1e-9 < minFor(b.slug));
+    if (under) return `${under.nameJa}は${formatKg(minFor(under.slug))}から承ります。`;
     if (q.totalKg < minKg) return `ご注文は合計${formatKg(minKg)}から承ります。`;
     if (!contactName.trim()) return 'ご担当者名を入力してください。';
     if (!email.trim()) return 'メールアドレスを入力してください。';
@@ -270,12 +286,12 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
             {exclusive ? `${account.company} 様 専用ラインナップ` : '産地とつくり手の個性を、一杯に。'}
           </h2>
           <p className="mt-4 max-w-2xl text-[14px] text-[#8C7B6B] font-light leading-relaxed">
-            価格はすべて1kgあたり・税抜です。1銘柄{formatKg(beanMin)}から、{formatKg(MIN_KG_PER_BEAN)}単位でご指定いただけます
+            価格はすべて1kgあたり・税抜です。1銘柄{formatKg(beanMin)}から{minExceptions}、{formatKg(MIN_KG_PER_BEAN)}単位でご指定いただけます
             （1回のご注文は合計{regularMinKg}kgから）。挽き・個包装の追加料金はいただきません。
           </p>
           {firstOrder && (
             <p className="mt-4 max-w-2xl text-[14px] text-[#2E4A3E] font-light leading-relaxed">
-              はじめてのご注文は、お試しとして合計の最低数量なしで、1銘柄{formatKg(beanMin)}から承ります。
+              はじめてのご注文は、お試しとして合計の最低数量なしで、1銘柄{formatKg(trialMinKg(terms))}から承ります。
               気になる豆を少しずつ選んで、お店の味に合うかお確かめください。
             </p>
           )}
@@ -290,13 +306,13 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
                 pinned={account.specialPricing?.[bean.slug] !== undefined}
                 onSet={(kg) => setKg(bean.slug, kg)}
                 onBump={(direction) => bumpKg(bean.slug, direction)}
-                beanMin={beanMin}
+                beanMin={minFor(bean.slug)}
               />
             ))}
           </div>
         </section>
 
-        <OrderTerms minKg={regularMinKg} beanMin={beanMin} freeShipping={account.freeShipping} handDelivery={handDelivery} />
+        <OrderTerms minKg={regularMinKg} beanMin={beanMin} trialMin={trialMinKg(terms)} minExceptions={minExceptions} freeShipping={account.freeShipping} handDelivery={handDelivery} />
 
         <section className="max-w-3xl mx-auto px-6 pt-20 space-y-10">
           <div>
@@ -546,6 +562,9 @@ function BeanCard({
               +
             </button>
             <span className="text-[12px] text-[#8C7B6B] font-mono ml-1">kg</span>
+            {beanMin > MIN_KG_PER_BEAN && (
+              <span className="text-[11px] text-[#8C7B6B] font-light ml-2">{formatKg(beanMin)}〜</span>
+            )}
           </div>
         )}
 
@@ -562,18 +581,22 @@ function BeanCard({
 function OrderTerms({
   minKg,
   beanMin,
+  trialMin,
+  minExceptions,
   freeShipping,
   handDelivery,
 }: {
   minKg: number;
   beanMin: number;
+  trialMin: number;
+  minExceptions: string;
   freeShipping: boolean;
   handDelivery: boolean;
 }) {
   const rows: { en: string; value: string }[] = [
     {
       en: 'Minimum Order',
-      value: `1回 ${minKg}kg 〜・1銘柄につき ${formatKg(beanMin)} 〜・${formatKg(MIN_KG_PER_BEAN)}単位（はじめてのご注文はお試しとして ${formatKg(beanMin)} から。月間最低量はありません）`,
+      value: `1回 ${minKg}kg 〜・1銘柄につき ${formatKg(beanMin)} 〜${minExceptions}・${formatKg(MIN_KG_PER_BEAN)}単位（はじめてのご注文はお試しとして ${formatKg(trialMin)} から。月間最低量はありません）`,
     },
     { en: 'Custom Blend', value: `オリジナルブレンドは ${MIN_CUSTOM_BLEND_KG}kg 〜` },
     { en: 'Shipping', value: `ご注文から発送まで約${LEAD_TIME_DAYS}日` },

@@ -499,7 +499,31 @@ export type QuoteTerms = {
   freeShipping?: boolean;
   /** 1銘柄あたりの最低数量(kg)。既定0.1（100g）。自由丁は0.5。これ未満の明細は計上しない。 */
   minBeanKg?: number;
+  /** 銘柄ごとの最低数量の上書き。{ slug: kg }。自由丁のデカフェは300g。 */
+  beanMinOverrides?: Record<string, number>;
 };
+
+/** その銘柄の最低数量(kg)。銘柄ごとの上書き → 取引先の既定 → 100g の順。 */
+export function beanMinFor(slug: string, terms?: QuoteTerms | null): number {
+  const override = terms?.beanMinOverrides?.[slug];
+  return override !== undefined ? minBeanKg(override) : minBeanKg(terms?.minBeanKg);
+}
+
+/** jsonb の上書き表から、100g の倍数として有効な値だけを残す。 */
+export function beanMinOverridesOf(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [slug, kg] of Object.entries(raw as Record<string, unknown>)) {
+    const n = Number(kg);
+    if (Number.isFinite(n) && n > 0 && minBeanKg(n) === Math.round(n * 10) / 10) out[slug] = minBeanKg(n);
+  }
+  return out;
+}
+
+/** はじめてのご注文（お試し）の合計最低数量。いちばん小さい銘柄の最低数量。 */
+export function trialMinKg(terms?: QuoteTerms | null): number {
+  return Math.min(minBeanKg(terms?.minBeanKg), ...Object.values(terms?.beanMinOverrides ?? {}));
+}
 
 export function isHandDelivery(terms?: QuoteTerms | null): boolean {
   return terms?.deliveryMethod === 'hand_delivery';
@@ -548,7 +572,7 @@ export function quote(
     .map((it) => ({ bean: beanBySlug(it.slug), kg: toOrderKg(it.kg) }))
     .filter(
       (it): it is { bean: WholesaleBean; kg: number } =>
-        Boolean(it.bean) && it.kg > 0 && it.kg + 1e-9 >= minBeanKg(terms?.minBeanKg),
+        Boolean(it.bean) && it.kg > 0 && it.kg + 1e-9 >= beanMinFor(it.bean!.slug, terms),
     )
     .map(({ bean, kg }) => ({ bean, kg, price: unitPrice(bean, special) }))
     .filter((it): it is { bean: WholesaleBean; kg: number; price: number } => it.price !== null);

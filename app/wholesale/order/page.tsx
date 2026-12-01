@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { WHOLESALE_COOKIE, verifySession } from '@/app/lib/wholesale-auth';
-import { minOrderKg, minBeanKg, type BeanPrices } from '@/app/lib/wholesale';
+import { beanMinOverridesOf, minOrderKg, minBeanKg, type BeanPrices } from '@/app/lib/wholesale';
 import { isFirstOrder } from '@/app/lib/wholesale-server';
 import { WholesaleOrder, type WholesaleAccount } from '../WholesaleOrder';
 
@@ -30,7 +30,7 @@ export default async function WholesalePage() {
   const { data } = await supabase
     .from('wholesale_accounts')
     .select(
-      'code, company, contact_name, email, phone, postal_code, prefecture, city, street_address, building, special_prices, min_order_kg, extra_beans, only_beans, min_bean_kg, free_shipping, delivery_method, must_change_password, active'
+      'code, company, contact_name, email, phone, postal_code, prefecture, city, street_address, building, special_prices, min_order_kg, extra_beans, only_beans, min_bean_kg, bean_min_kg, free_shipping, delivery_method, must_change_password, active'
     )
     .eq('code', session.code)
     .maybeSingle();
@@ -71,6 +71,7 @@ export default async function WholesalePage() {
       ? data.only_beans.filter((slug): slug is string => typeof slug === 'string')
       : [],
     minBeanKg: minBeanKg(data.min_bean_kg),
+    beanMinOverrides: beanMinOverridesOf(data.bean_min_kg),
     freeShipping: data.free_shipping,
     deliveryMethod: data.delivery_method === 'hand_delivery' ? 'hand_delivery' : 'shipping',
   };
