@@ -50,6 +50,8 @@ export type WholesaleAccount = {
   firstOrder?: boolean;
   /** 価格表外で、この取引先にだけ出している銘柄の slug。 */
   extraBeans: string[];
+  /** 空でなければ、この銘柄だけを出す（価格表の銘柄は出さない）。 */
+  onlyBeans?: string[];
   freeShipping: boolean;
   deliveryMethod: DeliveryMethod;
 };
@@ -101,7 +103,12 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
   const regularMinKg = minOrderKg(account.minOrderKg);
   const q = useMemo(() => quote(items, account.specialPricing, terms), [items, account.specialPricing, terms]);
   // 価格表の銘柄＋この取引先にだけ出している豆。
-  const beans = useMemo(() => beansFor(account.extraBeans), [account.extraBeans]);
+  const beans = useMemo(
+    () => beansFor(account.extraBeans, account.onlyBeans),
+    [account.extraBeans, account.onlyBeans],
+  );
+  // 専用ラインナップ（ブレンド中心）の取引先には、産地のフレーバーマップは出さない。
+  const exclusive = (account.onlyBeans?.length ?? 0) > 0;
 
   // 送料無料ラインの手前で止まっている注文にだけ、あといくらで送料が消えるかを出す。
   const hint = useMemo(
@@ -245,13 +252,13 @@ export function WholesaleOrder({ account, preview = false }: { account: Wholesal
       <Hero />
       <WhyFelicity />
       <RoastingQuality />
-      <FlavourMap beans={beans} />
+      {!exclusive && <FlavourMap beans={beans} />}
 
       <form onSubmit={handleSubmit}>
         <section className="max-w-5xl mx-auto px-6 pt-20">
-          <p className={eyebrow}>Coffee Collection</p>
+          <p className={eyebrow}>{exclusive ? 'Your Line-up' : 'Coffee Collection'}</p>
           <h2 className="mt-3 text-[clamp(24px,3.4vw,34px)] font-light text-[#2C2416] tracking-tight">
-            産地とつくり手の個性を、一杯に。
+            {exclusive ? `${account.company} 様 専用ラインナップ` : '産地とつくり手の個性を、一杯に。'}
           </h2>
           <p className="mt-4 max-w-2xl text-[14px] text-[#8C7B6B] font-light leading-relaxed">
             価格はすべて1kgあたり・税抜です。{formatKg(MIN_KG_PER_BEAN)}単位でご指定いただけます

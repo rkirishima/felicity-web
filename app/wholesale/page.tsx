@@ -8,7 +8,10 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { WHOLESALE_BEANS } from '@/app/lib/wholesale';
+import { beansFor } from '@/app/lib/wholesale';
+
+// 公開ページには取引先限定の銘柄（専用ブレンドなど）を出さない。
+const PUBLIC_BEANS = beansFor();
 import { getBreadcrumbSchema } from '@/app/lib/schema';
 import {
   FlavourMap,
@@ -109,7 +112,7 @@ export default function WholesalePublicPage() {
       <Hero />
       <WhyFelicity />
       <RoastingQuality />
-      <FlavourMap beans={WHOLESALE_BEANS} />
+      <FlavourMap beans={PUBLIC_BEANS} />
 
       <section className="max-w-5xl mx-auto px-6 pt-20">
         <p className={eyebrow}>Coffee Collection</p>
@@ -122,7 +125,7 @@ export default function WholesalePublicPage() {
         </p>
 
         <div className="mt-10 space-y-px">
-          {WHOLESALE_BEANS.map((bean) => (
+          {PUBLIC_BEANS.map((bean) => (
             <PublicBeanCard key={bean.slug} bean={bean} />
           ))}
         </div>

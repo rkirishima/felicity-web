@@ -267,6 +267,36 @@ export const WHOLESALE_BEANS: WholesaleBean[] = [
     greenPerKg: 1.19,
     map: { x: 0.1, y: -0.78 },
   },
+  // 自由丁 葉山店（WW7YUQ）専用のブレンド。シングルオリジンではなくこの3種＋
+  // コロンビア デカフェを納品する（wholesale_accounts.only_beans）。
+  // 要確認: 配合・焙煎度・紹介文は未登録。決まったら notes / story / roast を足す。
+  {
+    slug: 'blend-tanada',
+    origin: 'BLEND',
+    name: 'Tanada Blend',
+    nameJa: '棚田ブレンド',
+    pricePerKg: 6000,
+    greenPerKg: 1.19,
+    restricted: true,
+  },
+  {
+    slug: 'blend-umi',
+    origin: 'BLEND',
+    name: 'Umi Blend',
+    nameJa: '海ブレンド',
+    pricePerKg: 5800,
+    greenPerKg: 1.19,
+    restricted: true,
+  },
+  {
+    slug: 'blend-sora',
+    origin: 'BLEND',
+    name: 'Sora Blend',
+    nameJa: '空ブレンド',
+    pricePerKg: 5900,
+    greenPerKg: 1.19,
+    restricted: true,
+  },
 ];
 
 export function beanBySlug(slug: string): WholesaleBean | undefined {
@@ -274,15 +304,31 @@ export function beanBySlug(slug: string): WholesaleBean | undefined {
 }
 
 /**
- * その取引先に見せる銘柄。価格表の銘柄に、その先だけに出している豆
- * （wholesale_accounts.extra_beans）を足したもの。
+ * その取引先に見せる銘柄。
+ *
+ * - onlyBeans（wholesale_accounts.only_beans）が空でなければ、その銘柄だけを
+ *   その順で出す。価格表の銘柄は出さない（自由丁のブレンド専用など）。
+ * - 空なら、価格表の銘柄に、その先だけに出している豆（extra_beans）を足したもの。
  */
-export function beansFor(extraBeans?: readonly string[] | null): WholesaleBean[] {
+export function beansFor(
+  extraBeans?: readonly string[] | null,
+  onlyBeans?: readonly string[] | null,
+): WholesaleBean[] {
+  if (onlyBeans && onlyBeans.length > 0) {
+    return onlyBeans
+      .map((slug) => beanBySlug(slug))
+      .filter((bean): bean is WholesaleBean => Boolean(bean));
+  }
   const extra = new Set(extraBeans ?? []);
   return WHOLESALE_BEANS.filter((bean) => !bean.restricted || extra.has(bean.slug));
 }
 
-export function canOrderBean(bean: WholesaleBean, extraBeans?: readonly string[] | null): boolean {
+export function canOrderBean(
+  bean: WholesaleBean,
+  extraBeans?: readonly string[] | null,
+  onlyBeans?: readonly string[] | null,
+): boolean {
+  if (onlyBeans && onlyBeans.length > 0) return onlyBeans.includes(bean.slug);
   return !bean.restricted || (extraBeans ?? []).includes(bean.slug);
 }
 
