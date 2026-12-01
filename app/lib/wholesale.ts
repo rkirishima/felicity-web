@@ -372,33 +372,32 @@ export const MIN_KG_PER_BEAN = ORDER_STEP_KG;
 
 // はじめてのご注文は「お試し」として合計の最低ロットをかけず、100gから
 // 受ける。2回目からは取引先の最低ロット（既定3kg）に戻る。
-// 取引先ごとの刻み（wholesale_accounts.order_step_kg）がある場合、お試しの
-// 最低数量もその刻みに合わせる（自由丁は500g単位）。
+// 取引先ごとの1銘柄の最低数量（wholesale_accounts.min_bean_kg）がある場合、
+// お試しの最低数量もそれに合わせる（自由丁は500g〜）。
 export function effectiveMinOrderKg(
   accountMinKg: number | null | undefined,
   firstOrder: boolean,
-  stepKg: number = ORDER_STEP_KG,
+  beanMinKg: number = MIN_KG_PER_BEAN,
 ): number {
-  return firstOrder ? stepKg : minOrderKg(accountMinKg);
+  return firstOrder ? beanMinKg : minOrderKg(accountMinKg);
 }
 
 /**
- * 取引先の数量の刻み(kg)。100g単位の倍数（0.1〜1kg）だけ受け付け、それ以外は
- * 既定の100gに倒す。自由丁 葉山店は 0.5（500g単位）。
+ * 取引先の1銘柄あたりの最低数量(kg)。その上は100g単位。100gの倍数（0.1〜5kg）
+ * だけ受け付け、それ以外は既定の100gに倒す。自由丁 葉山店は 0.5（500g〜）。
  */
-export function orderStepKg(value?: number | string | null): number {
+export function minBeanKg(value?: number | string | null): number {
   const n = Number(value);
-  if (!Number.isFinite(n) || n < ORDER_STEP_KG || n > 1) return ORDER_STEP_KG;
+  if (!Number.isFinite(n) || n < MIN_KG_PER_BEAN || n > 5) return MIN_KG_PER_BEAN;
   const tenths = Math.round(n * 10);
-  return Math.abs(n * 10 - tenths) < 1e-6 ? tenths / 10 : ORDER_STEP_KG;
+  return Math.abs(n * 10 - tenths) < 1e-6 ? tenths / 10 : MIN_KG_PER_BEAN;
 }
 
-/** 浮動小数の誤差を落として、刻み（既定100g）単位に揃える（端数は切り捨て）。 */
-export function toOrderKg(value: unknown, stepKg: number = ORDER_STEP_KG): number {
+/** 浮動小数の誤差を落として、100g単位に揃える（端数は切り捨て）。 */
+export function toOrderKg(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return 0;
-  const steps = Math.floor(n / stepKg + 1e-6);
-  return Math.round(steps * stepKg * 10) / 10;
+  return Math.floor(n * 10 + 1e-6) / 10;
 }
 
 /** 合計など、すでに100g単位の値を足したものの誤差だけを落とす。 */
@@ -498,8 +497,8 @@ export type QuoteTerms = {
   deliveryMethod?: DeliveryMethod;
   /** 配送はするが送料はこちら負担。小売価格で買っている 旭興産 がこれにあたる。 */
   freeShipping?: boolean;
-  /** 数量の刻み(kg)。既定0.1（100g）。自由丁は0.5。 */
-  orderStepKg?: number;
+  /** 1銘柄あたりの最低数量(kg)。既定0.1（100g）。自由丁は0.5。これ未満の明細は計上しない。 */
+  minBeanKg?: number;
 };
 
 export function isHandDelivery(terms?: QuoteTerms | null): boolean {
@@ -546,8 +545,11 @@ export function quote(
   terms?: QuoteTerms | null,
 ): Quote {
   const cleaned = items
-    .map((it) => ({ bean: beanBySlug(it.slug), kg: toOrderKg(it.kg, orderStepKg(terms?.orderStepKg)) }))
-    .filter((it): it is { bean: WholesaleBean; kg: number } => Boolean(it.bean) && it.kg > 0)
+    .map((it) => ({ bean: beanBySlug(it.slug), kg: toOrderKg(it.kg) }))
+    .filter(
+      (it): it is { bean: WholesaleBean; kg: number } =>
+        Boolean(it.bean) && it.kg > 0 && it.kg + 1e-9 >= minBeanKg(terms?.minBeanKg),
+    )
     .map(({ bean, kg }) => ({ bean, kg, price: unitPrice(bean, special) }))
     .filter((it): it is { bean: WholesaleBean; kg: number; price: number } => it.price !== null);
 

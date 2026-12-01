@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { WHOLESALE_COOKIE, verifySession } from '@/app/lib/wholesale-auth';
-import { minOrderKg, orderStepKg, type BeanPrices } from '@/app/lib/wholesale';
+import { minOrderKg, minBeanKg, type BeanPrices } from '@/app/lib/wholesale';
 import { isFirstOrder } from '@/app/lib/wholesale-server';
 import { WholesaleOrder, type WholesaleAccount } from '../WholesaleOrder';
 
@@ -30,7 +30,7 @@ export default async function WholesalePage() {
   const { data } = await supabase
     .from('wholesale_accounts')
     .select(
-      'code, company, contact_name, email, phone, postal_code, prefecture, city, street_address, building, special_prices, min_order_kg, extra_beans, only_beans, order_step_kg, free_shipping, delivery_method, must_change_password, active'
+      'code, company, contact_name, email, phone, postal_code, prefecture, city, street_address, building, special_prices, min_order_kg, extra_beans, only_beans, min_bean_kg, free_shipping, delivery_method, must_change_password, active'
     )
     .eq('code', session.code)
     .maybeSingle();
@@ -70,7 +70,7 @@ export default async function WholesalePage() {
     onlyBeans: Array.isArray(data.only_beans)
       ? data.only_beans.filter((slug): slug is string => typeof slug === 'string')
       : [],
-    orderStepKg: orderStepKg(data.order_step_kg),
+    minBeanKg: minBeanKg(data.min_bean_kg),
     freeShipping: data.free_shipping,
     deliveryMethod: data.delivery_method === 'hand_delivery' ? 'hand_delivery' : 'shipping',
   };

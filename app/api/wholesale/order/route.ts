@@ -66,6 +66,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'お取り扱いのない銘柄が含まれています。' }, { status: 400 });
   }
 
+  // 1銘柄の最低数量（自由丁は500g）に届かない明細は quote() が落とすので、ここで名指しで返す。
+  const beanMin = terms.minBeanKg ?? 0.1;
+  const underMin = items.find((it: { slug?: string; kg?: number }) => {
+    const kg = Number(it?.kg);
+    return it?.slug && beanBySlug(it.slug) && kg > 0 && kg + 1e-9 < beanMin;
+  });
+  if (underMin) {
+    const bean = beanBySlug(underMin.slug)!;
+    return NextResponse.json(
+      { error: `${bean.nameJa}は1銘柄${formatKg(beanMin)}から承ります。` },
+      { status: 400 },
+    );
+  }
+
   // quote() drops quote-on-request beans silently so the live form stays
   // editable; ordering one is still a mistake worth naming.
   const askOnly = items.find((it: { slug?: string; kg?: number }) => {
@@ -85,7 +99,7 @@ export async function POST(request: NextRequest) {
   const q = quote(items, special, terms);
 
   // はじめてのご注文はお試しとして100gから。2回目からは取引先の最低ロット。
-  const minKg = effectiveMinOrderKg(account.min_order_kg, await isFirstOrder(supabase, account.code), terms.orderStepKg);
+  const minKg = effectiveMinOrderKg(account.min_order_kg, await isFirstOrder(supabase, account.code), terms.minBeanKg);
   if (q.totalKg < minKg) {
     return NextResponse.json({ error: `ご注文は合計${formatKg(minKg)}から承ります。` }, { status: 400 });
   }
