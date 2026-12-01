@@ -7,7 +7,7 @@
 import { cookies } from 'next/headers';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { WHOLESALE_COOKIE, verifySession } from '@/app/lib/wholesale-auth';
-import { beanMinOverridesOf, minBeanKg, type BeanPrices, type DeliveryMethod, type QuoteTerms } from '@/app/lib/wholesale';
+import { beanMinOverridesOf, extraChargesOf, minBeanKg, type BeanPrices, type DeliveryMethod, type QuoteTerms } from '@/app/lib/wholesale';
 
 export type AccountRecord = {
   code: string;
@@ -27,6 +27,8 @@ export type AccountRecord = {
   min_bean_kg: number | string | null;
   /** 銘柄ごとの最低数量の上書き { slug: kg }。 */
   bean_min_kg: Record<string, unknown> | null;
+  /** 未請求の豆以外の請求（初回の器具代など）。次のご注文に必ず乗る。 */
+  pending_extras: unknown;
   free_shipping: boolean;
   delivery_method: DeliveryMethod;
   active: boolean;
@@ -53,7 +55,7 @@ export async function currentAccount(
   const { data } = await supabase
     .from('wholesale_accounts')
     .select(
-      'code, company, contact_name, email, phone, special_prices, min_order_kg, extra_beans, only_beans, min_bean_kg, bean_min_kg, free_shipping, delivery_method, active'
+      'code, company, contact_name, email, phone, special_prices, min_order_kg, extra_beans, only_beans, min_bean_kg, bean_min_kg, pending_extras, free_shipping, delivery_method, active'
     )
     .eq('code', session.code)
     .maybeSingle();
@@ -88,6 +90,33 @@ export function onlyBeansOf(account: AccountRecord): string[] {
     : [];
 }
 
+// 注文が成立した（振込の注文を受けた／カード決済が済んだ）ら、その注文に乗せた
+// 器具代などを取引先の未請求から消す。注文に乗せた分だけを消すので、あとから
+// 足された請求は次の注文に残る。
+export async function settleBilledExtras(
+  supabase: SupabaseClient,
+  accountCode: string,
+  billed: unknown,
+): Promise<void> {
+  const billedList = extraChargesOf(billed);
+  if (billedList.length === 0) return;
+  const { data } = await supabase
+    .from('wholesale_accounts')
+    .select('pending_extras')
+    .eq('code', accountCode)
+    .maybeSingle();
+  const remaining = [...extraChargesOf(data?.pending_extras)];
+  for (const b of billedList) {
+    const i = remaining.findIndex((r) => r.name === b.name && r.qty === b.qty && r.unitPrice === b.unitPrice);
+    if (i >= 0) remaining.splice(i, 1);
+  }
+  const { error } = await supabase
+    .from('wholesale_accounts')
+    .update({ pending_extras: remaining })
+    .eq('code', accountCode);
+  if (error) console.error('[wholesale] settle extras failed:', error);
+}
+
 // はじめてのご注文かどうか。お試しとして最低ロットをかけないために使う。
 // カード決済を途中でやめた注文（pending_payment）は成立していないので数えない。
 export async function isFirstOrder(supabase: SupabaseClient, code: string): Promise<boolean> {
@@ -110,6 +139,7 @@ export function termsOf(account: AccountRecord): QuoteTerms {
     deliveryMethod: account.delivery_method,
     minBeanKg: minBeanKg(account.min_bean_kg),
     beanMinOverrides: beanMinOverridesOf(account.bean_min_kg),
+    extras: extraChargesOf(account.pending_extras),
   };
 }
 

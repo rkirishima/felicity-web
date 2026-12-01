@@ -11,6 +11,7 @@ import {
   serviceClient,
   specialPricingOf,
   termsOf,
+  settleBilledExtras,
 } from '@/app/lib/wholesale-server';
 
 export async function POST(request: NextRequest) {
@@ -144,6 +145,8 @@ export async function POST(request: NextRequest) {
     phone: phone || null,
     shipping_address: shippingAddress,
     items: q.lines,
+    extras: q.extras,
+    extras_subtotal: q.extrasSubtotal,
     total_kg: q.totalKg,
     total_green_kg: q.totalGreenKg,
     tier_label: q.priceBasis,
@@ -167,6 +170,7 @@ export async function POST(request: NextRequest) {
   // A card order isn't real until it's paid — Square and Telegram wait for
   // /api/wholesale/confirm.
   if (paymentMethod === 'bank_transfer') {
+    await settleBilledExtras(supabase, account.code, q.extras);
     const squareOrderId = await createSquareWholesaleOrder({
       orderId,
       company: account.company,
@@ -191,6 +195,7 @@ export async function POST(request: NextRequest) {
       phone,
       shippingAddress,
       lines: q.lines,
+      extras: q.extras,
       totalKg: q.totalKg,
       totalGreenKg: q.totalGreenKg,
       subtotal: q.subtotal,

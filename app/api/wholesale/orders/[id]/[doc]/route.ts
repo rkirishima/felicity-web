@@ -23,7 +23,7 @@ export async function GET(
 
   const { data: order } = await supabase
     .from('wholesale_orders')
-    .select('id, account_code, company, contact_name, created_at, paid_at, payment_method, status, items, subtotal, shipping, tax_goods, tax_shipping, amount')
+    .select('id, account_code, company, contact_name, created_at, paid_at, payment_method, status, items, extras, extras_subtotal, subtotal, shipping, tax_goods, tax_shipping, amount')
     .eq('id', id)
     .eq('account_code', account.code)
     .maybeSingle();

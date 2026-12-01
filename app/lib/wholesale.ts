@@ -493,6 +493,26 @@ export type OrderLineInput = { slug: string; kg: number };
 export type DeliveryMethod = 'shipping' | 'hand_delivery';
 
 // Per-account terms that change the arithmetic but not the catalogue.
+/**
+ * 豆以外の請求（コーヒー器具など、標準税率10%）。取引先に未請求のものがあると
+ * 次のご注文（＝初回）に必ず乗る（wholesale_accounts.pending_extras）。
+ */
+export type ExtraCharge = { name: string; qty: number; unitPrice: number };
+export type ExtraLine = ExtraCharge & { amount: number };
+
+/** jsonb から、名前・数量・単価がそろった行だけを通す。 */
+export function extraChargesOf(raw: unknown): ExtraCharge[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r) => {
+    const name = typeof r?.name === 'string' ? r.name.trim() : '';
+    const qty = Number(r?.qty);
+    const unitPrice = Number(r?.unitPrice);
+    return name && Number.isInteger(qty) && qty > 0 && Number.isInteger(unitPrice) && unitPrice >= 0
+      ? [{ name, qty, unitPrice }]
+      : [];
+  });
+}
+
 export type QuoteTerms = {
   deliveryMethod?: DeliveryMethod;
   /** 配送はするが送料はこちら負担。小売価格で買っている 旭興産 がこれにあたる。 */
@@ -501,6 +521,8 @@ export type QuoteTerms = {
   minBeanKg?: number;
   /** 銘柄ごとの最低数量の上書き。{ slug: kg }。自由丁のデカフェは300g。 */
   beanMinOverrides?: Record<string, number>;
+  /** 今回のご注文に必ず乗せる豆以外の請求（初回の器具代など）。 */
+  extras?: ExtraCharge[];
 };
 
 /** その銘柄の最低数量(kg)。銘柄ごとの上書き → 取引先の既定 → 100g の順。 */
@@ -554,7 +576,11 @@ export type Quote = {
   shipping: number;
   shippingBasis: ShippingBasis;
   shippingLabel: string;
+  /** 豆以外の請求（器具代など、10%対象）。 */
+  extras: ExtraLine[];
+  extrasSubtotal: number;
   taxGoods: number;
+  /** 10%対象（送料＋器具代など）の消費税。適格請求書は税率ごとに1回だけ端数処理する。 */
   taxShipping: number;
   tax: number;
   total: number;
@@ -609,7 +635,9 @@ export function quote(
 
   const shipping = shippingBasis === 'charged' ? plan.fee : 0;
   const taxGoods = Math.round(subtotal * TAX_RATE_GOODS);
-  const taxShipping = Math.round(shipping * TAX_RATE_SHIPPING);
+  const extras: ExtraLine[] = (terms?.extras ?? []).map((e) => ({ ...e, amount: e.qty * e.unitPrice }));
+  const extrasSubtotal = extras.reduce((sum, e) => sum + e.amount, 0);
+  const taxShipping = Math.round((shipping + extrasSubtotal) * TAX_RATE_SHIPPING);
   const tax = taxGoods + taxShipping;
 
   return {
@@ -622,10 +650,12 @@ export function quote(
     shipping,
     shippingBasis,
     shippingLabel: SHIPPING_BASIS_LABEL[shippingBasis](totalKg),
+    extras,
+    extrasSubtotal,
     taxGoods,
     taxShipping,
     tax,
-    total: subtotal + shipping + tax,
+    total: subtotal + shipping + extrasSubtotal + tax,
   };
 }
 
@@ -661,7 +691,7 @@ export function freeShippingHint(
 
   return {
     remaining,
-    saving: q.shipping + q.taxShipping,
+    saving: q.shipping + Math.round(q.shipping * TAX_RATE_SHIPPING),
   };
 }
 
