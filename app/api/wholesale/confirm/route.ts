@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { notifyWholesaleOrderToTelegram } from '@/lib/telegram';
-import { createSquareWholesaleOrder, currentAccount, serviceClient, settleBilledExtras } from '@/app/lib/wholesale-server';
+import { currentAccount, finalizePaidCardOrder, serviceClient } from '@/app/lib/wholesale-server';
 
 export async function POST(request: NextRequest) {
   const supabase = serviceClient();
@@ -45,45 +44,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Payment not confirmed' }, { status: 400 });
   }
 
-  const squareOrderId = await createSquareWholesaleOrder({
-    orderId: order.id,
-    company: order.company,
-    contactName: order.contact_name,
-    email: order.email,
-    phone: order.phone,
-    shippingAddress: order.shipping_address,
-    lines: order.items,
-    paymentMethod: 'card',
-    note: order.note,
-  });
-
-  await supabase
-    .from('wholesale_orders')
-    .update({
-      status: 'paid',
-      paid_at: new Date().toISOString(),
-      square_order_id: squareOrderId ?? order.square_order_id,
-    })
-    .eq('id', order.id);
-
-  await settleBilledExtras(supabase, order.account_code, order.extras);
-
-  await notifyWholesaleOrderToTelegram({
-    orderId: order.id,
-    paymentMethod: 'card',
-    company: order.company,
-    contactName: order.contact_name,
-    email: order.email,
-    phone: order.phone,
-    shippingAddress: order.shipping_address,
-    lines: order.items,
-    extras: order.extras ?? [],
-    totalKg: order.total_kg,
-    totalGreenKg: order.total_green_kg,
-    subtotal: order.subtotal,
-    amount: order.amount,
-    note: order.note,
-  });
+  // Square への記録・未請求の精算・Telegram の売上通知は、webhook と共通の
+  // finalizePaidCardOrder が、先に確定させた側で1回だけ行う。
+  await finalizePaidCardOrder(supabase, order.id);
 
   return NextResponse.json({ ok: true, orderId: order.id });
 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { notifyOrderToTelegram } from '@/lib/telegram';
-import { settleBilledExtras } from '@/app/lib/wholesale-server';
+import { finalizePaidCardOrder } from '@/app/lib/wholesale-server';
 
 export async function POST(request: NextRequest) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
@@ -23,11 +23,11 @@ export async function POST(request: NextRequest) {
   if (event.type === 'payment_intent.succeeded') {
     const pi = event.data.object as Stripe.PaymentIntent;
 
-    // Wholesale orders carry their own metadata shape and are fulfilled by
-    // /api/wholesale/confirm. Handle them there and return, so this route never
-    // builds a retail-shaped Square order out of a trade payment. If the
-    // browser never reached the confirm route, this is the backstop that still
-    // marks the order paid.
+    // Wholesale orders carry their own metadata shape. They are finalised by
+    // finalizePaidCardOrder, shared with /api/wholesale/confirm, and this route
+    // returns early so it never builds a retail-shaped Square order out of a
+    // trade payment. Whichever of the two arrives first sends the Telegram
+    // alert; the other is a no-op.
     if (pi.metadata?.order_type === 'wholesale') {
       const wholesaleOrderId = pi.metadata?.wholesale_order_id;
       if (wholesaleOrderId) {
@@ -35,17 +35,9 @@ export async function POST(request: NextRequest) {
           process.env.NEXT_PUBLIC_SUPABASE_URL!,
           process.env.SUPABASE_SERVICE_ROLE_KEY!
         );
-        const { data: updated, error } = await supabase
-          .from('wholesale_orders')
-          .update({ status: 'paid', paid_at: new Date().toISOString() })
-          .eq('id', wholesaleOrderId)
-          .neq('status', 'paid')
-          .select('account_code, extras');
-        if (error) console.error('[wholesale] webhook paid-update failed:', error);
-        // confirm を通らなかったときも、乗せた器具代などを未請求から消す。
-        for (const row of updated ?? []) {
-          await settleBilledExtras(supabase, row.account_code, row.extras);
-        }
+        // confirm と同じ確定処理。ブラウザが confirm まで戻らなかった決済でも、
+        // ここで Square への記録と Telegram の売上通知が出る。
+        await finalizePaidCardOrder(supabase, wholesaleOrderId);
       }
       return NextResponse.json({ received: true });
     }

@@ -7,6 +7,7 @@
 import { cookies } from 'next/headers';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { WHOLESALE_COOKIE, verifySession } from '@/app/lib/wholesale-auth';
+import { notifyWholesaleOrderToTelegram } from '@/lib/telegram';
 import { beanMinOverridesOf, extraChargesOf, minBeanKg, type BeanPrices, type DeliveryMethod, type QuoteTerms } from '@/app/lib/wholesale';
 
 export type AccountRecord = {
@@ -216,4 +217,64 @@ export async function createSquareWholesaleOrder(params: {
     console.error('[wholesale] Square order error:', err);
     return null;
   }
+}
+
+// カード決済が済んだ業販注文を確定する。ブラウザからの /api/wholesale/confirm と
+// Stripe の webhook のどちらが先に来ても、ここを通る。
+//
+// status を pending → paid に切り替えた1回だけが Square への記録・未請求の精算・
+// Telegram の売上通知を行う。以前は webhook 側が status を変えるだけで通知を
+// 出しておらず、ブラウザが confirm まで戻らなかった決済（3Dセキュア後に画面を
+// 閉じた等）は Telegram にも Square にも出なかった（2026-12-05 WW7YUQ で発覚）。
+//
+// 戻り値は、この呼び出しで確定させたかどうか。
+export async function finalizePaidCardOrder(supabase: SupabaseClient, orderId: string): Promise<boolean> {
+  const { data: order, error } = await supabase
+    .from('wholesale_orders')
+    .update({ status: 'paid', paid_at: new Date().toISOString() })
+    .eq('id', orderId)
+    .eq('status', 'pending_payment')
+    .select('*')
+    .maybeSingle();
+  if (error) {
+    console.error('[wholesale] card finalize failed:', error);
+    return false;
+  }
+  if (!order) return false; // もう一方の経路が先に確定させた
+
+  const squareOrderId = await createSquareWholesaleOrder({
+    orderId: order.id,
+    company: order.company,
+    contactName: order.contact_name,
+    email: order.email,
+    phone: order.phone,
+    shippingAddress: order.shipping_address,
+    lines: order.items,
+    paymentMethod: 'card',
+    note: order.note,
+  });
+  if (squareOrderId) {
+    await supabase.from('wholesale_orders').update({ square_order_id: squareOrderId }).eq('id', order.id);
+  }
+
+  await settleBilledExtras(supabase, order.account_code, order.extras);
+
+  await notifyWholesaleOrderToTelegram({
+    orderId: order.id,
+    paymentMethod: 'card',
+    company: order.company,
+    contactName: order.contact_name,
+    email: order.email,
+    phone: order.phone,
+    shippingAddress: order.shipping_address,
+    lines: order.items,
+    extras: order.extras ?? [],
+    totalKg: order.total_kg,
+    totalGreenKg: order.total_green_kg,
+    subtotal: order.subtotal,
+    amount: order.amount,
+    note: order.note,
+  });
+
+  return true;
 }
