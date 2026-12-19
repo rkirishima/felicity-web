@@ -24,6 +24,8 @@ export const EVENT_CATEGORIES: { key: EventItem['category']; label: string; en: 
 ];
 
 export const EVENT_MENU: EventItem[] = [
+  { id: 'sparkling', name: 'スパークリングワイン', en: 'Sparkling Wine', category: 'wine', price: 900 },
+  { id: 'sparkling-na', name: 'ノンアルコールスパークリング', en: 'Non-Alcoholic Sparkling', category: 'wine', price: 600 },
   { id: 'wine-white', name: '白ワイン', en: 'White Wine', category: 'wine', price: 900 },
   { id: 'wine-red', name: '赤ワイン', en: 'Red Wine', category: 'wine', price: 900 },
   { id: 'beer', name: 'ビール', en: 'Beer', category: 'beer', price: 700 },
@@ -45,6 +47,8 @@ export const EVENT_MENU: EventItem[] = [
     square: '7XKL223NYWAVJZPKKUVCSLKE', // TEA Lord Bergamot
     options: [{ key: 'hot', label: 'HOT' }],
   },
+  { id: 'orange', name: 'フレッシュオレンジジュース', en: 'Fresh Orange Juice', category: 'soft', price: 750 },
+  { id: 'ginger', name: '自家製ジンジャーエール', en: 'Homemade Ginger Ale', category: 'soft', price: 750, square: 'P7XTNZEVUE2TBJYWT326CMDH' },
   { id: 'apple', name: 'アップルジュース', en: 'Apple Juice', category: 'soft', price: 250, square: 'VYW5T66EE27SMSQIQS2Q7LPA' },
 ];
 
