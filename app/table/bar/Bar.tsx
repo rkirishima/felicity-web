@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { tableLabel } from '@/lib/table-labels';
 
 type Order = { id: string; table: string; createdAt: string; total: number; items: { name: string; qty: number }[] };
 const KEY = 'felicity_table_done';
@@ -76,7 +77,7 @@ export default function Bar() {
         {list.map((o) => (
           <div key={o.id} style={{ background: showDone ? '#444' : '#F6F3EE', color: showDone ? '#ccc' : '#2B3035', borderRadius: 14, padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <span style={{ fontSize: 28, fontWeight: 700 }}>T{o.table}</span>
+              <span style={{ fontSize: 24, fontWeight: 700 }}>{tableLabel(o.table)}</span>
               <span style={{ fontSize: 13, opacity: 0.7 }}>{ago(o.createdAt)}分前</span>
             </div>
             <div style={{ marginTop: 8, fontSize: 17, lineHeight: 1.6 }}>

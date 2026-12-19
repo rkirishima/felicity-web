@@ -2,6 +2,8 @@
 // 売上は Square のカタログ商品として POS に記録される。
 // 判別は order.reference_id = "TBL<table>-<token>"。
 
+import { tableLabel } from './table-labels';
+
 const SQ_BASE = 'https://connect.squareup.com/v2';
 const SQ_VERSION = '2025-10-16';
 
@@ -122,7 +124,7 @@ export async function notifyTableOrder(o: TableOrder): Promise<void> {
   const chatId = process.env.TELEGRAM_ORDERS_CHAT_ID;
   if (!token || !chatId) return;
   const text = [
-    `🥤 テーブル注文【${o.table}番】`,
+    `🥤 テーブル注文【${tableLabel(o.table)}】`,
     '',
     ...o.items.map((i) => `・${i.name} ×${i.qty}`),
     '',

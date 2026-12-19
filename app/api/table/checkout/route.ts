@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { getDrinkMenu, sq } from '@/lib/table-order';
+import { tableLabel } from '@/lib/table-labels';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
         line_items: lines.map((l) => ({
           catalog_object_id: l.id,
           quantity: String(l.qty),
-          note: `テーブル${t}`,
+          note: tableLabel(t),
         })),
       },
       checkout_options: {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { tableLabel } from '@/lib/table-labels';
 
 type Variation = { id: string; name: string; price: number };
 type Item = { id: string; name: string; description: string; variations: Variation[] };
@@ -83,7 +84,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
       <header style={{ position: 'sticky', top: 0, background: C.bg, padding: '18px 20px 12px', borderBottom: `1px solid ${C.line}`, zIndex: 5 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <span style={{ fontSize: 18, letterSpacing: 3, fontWeight: 600 }}>FELICITY</span>
-          <span style={{ fontSize: 14, background: C.blue, padding: '4px 12px', borderRadius: 999 }}>テーブル {table}</span>
+          <span style={{ fontSize: 14, background: C.blue, padding: '4px 12px', borderRadius: 999 }}>{tableLabel(table)}</span>
         </div>
         <p style={{ fontSize: 12, color: C.gray, margin: '6px 0 0' }}>ドリンクを選んで、そのままお支払いください。お席までお持ちします。</p>
       </header>
