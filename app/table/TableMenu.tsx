@@ -17,6 +17,22 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
   const [err, setErr] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
   const [sending, setSending] = useState(false);
+  const [name, setName] = useState('');
+  const [last, setLast] = useState<Record<string, number> | null>(null);
+
+  // 端末に記憶：テーブル・名前・前回の注文（QRを読み直さなくても続けて頼める）
+  useEffect(() => {
+    try {
+      if (initialTable) localStorage.setItem('ft_table', initialTable);
+      else {
+        const t = localStorage.getItem('ft_table');
+        if (t) setTable(t);
+      }
+      setName(localStorage.getItem('ft_name') || '');
+      const l = localStorage.getItem('ft_last');
+      if (l) setLast(JSON.parse(l));
+    } catch {}
+  }, [initialTable]);
 
   useEffect(() => {
     fetch('/api/table/menu')
@@ -40,10 +56,15 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
     setSending(true);
     setErr('');
     try {
+      localStorage.setItem('ft_name', name);
+      localStorage.setItem('ft_last', JSON.stringify(Object.fromEntries(lines)));
+      localStorage.setItem('ft_table', table);
+    } catch {}
+    try {
       const r = await fetch('/api/table/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ table, items: lines.map(([variationId, qty]) => ({ variationId, qty })) }),
+        body: JSON.stringify({ table, name, items: lines.map(([variationId, qty]) => ({ variationId, qty })) }),
       });
       const d = await r.json();
       if (d.url) {
@@ -88,6 +109,24 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
         </div>
         <p style={{ fontSize: 12, color: C.gray, margin: '6px 0 0' }}>ドリンクを選んで、そのままお支払いください。お席までお持ちします。</p>
       </header>
+
+      <div style={{ padding: '12px 16px 0' }}>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value.slice(0, 20))}
+          placeholder="お名前（任意・お届けの目印に）"
+          style={{ width: '100%', boxSizing: 'border-box', padding: '11px 14px', borderRadius: 12, border: `1px solid ${C.line}`, fontSize: 16, background: '#fff' }}
+        />
+        {last && items && count === 0 && Object.keys(last).some((id) => vmap.has(id)) && (
+          <button
+            onClick={() => setCart(Object.fromEntries(Object.entries(last).filter(([id]) => vmap.has(id))))}
+            style={{ marginTop: 10, width: '100%', padding: 13, borderRadius: 999, border: `1px solid ${C.ink}`, background: '#fff', color: C.ink, fontSize: 15, fontWeight: 600 }}
+          >
+            ↻ 前回と同じものをもう一度（
+            {Object.entries(last).filter(([id]) => vmap.has(id)).map(([id, q]) => `${vmap.get(id)!.item.name}×${q}`).join('、')}）
+          </button>
+        )}
+      </div>
 
       {err && <p style={{ margin: 16, padding: 12, background: '#FBE9E7', borderRadius: 10, fontSize: 14 }}>{err}</p>}
       {!items && !err && <p style={{ padding: 20, color: C.gray }}>読み込み中…</p>}

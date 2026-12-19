@@ -69,6 +69,7 @@ export type TableOrder = {
   id: string;
   table: string;
   token: string;
+  name: string;
   createdAt: string;
   paid: boolean;
   total: number;
@@ -104,6 +105,7 @@ export async function getRecentTableOrders(): Promise<TableOrder[]> {
       id: o.id,
       table: ref.table,
       token: ref.token,
+      name: String(o.line_items?.[0]?.note || '').split('｜')[1] || '',
       createdAt: o.created_at,
       paid,
       total: Number(o.total_money?.amount || 0),
@@ -124,7 +126,7 @@ export async function notifyTableOrder(o: TableOrder): Promise<void> {
   const chatId = process.env.TELEGRAM_ORDERS_CHAT_ID;
   if (!token || !chatId) return;
   const text = [
-    `🥤 テーブル注文【${tableLabel(o.table)}】`,
+    `🥤 テーブル注文【${tableLabel(o.table)}】${o.name ? ` ${o.name}さん` : ''}`,
     '',
     ...o.items.map((i) => `・${i.name} ×${i.qty}`),
     '',

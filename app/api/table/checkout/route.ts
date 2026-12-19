@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic';
 // テーブル注文 → Square Payment Link を作ってURLを返す
 export async function POST(req: NextRequest) {
   try {
-    const { table, items } = (await req.json()) as {
+    const { table, items, name } = (await req.json()) as {
       table?: string;
+      name?: string;
       items?: { variationId: string; qty: number }[];
     };
     const t = String(table || '').replace(/[^0-9A-Za-z]/g, '').slice(0, 4);
@@ -25,6 +26,8 @@ export async function POST(req: NextRequest) {
       .filter((i) => i.qty > 0);
     if (!lines.length) return NextResponse.json({ error: '商品が無効です' }, { status: 400 });
 
+    const who = String(name || '').replace(/[\r\n｜|]/g, ' ').trim().slice(0, 20);
+    const note = who ? `${tableLabel(t)}｜${who}` : tableLabel(t);
     const token = randomUUID().replace(/-/g, '').slice(0, 16);
     const origin = req.nextUrl.origin;
 
@@ -36,7 +39,7 @@ export async function POST(req: NextRequest) {
         line_items: lines.map((l) => ({
           catalog_object_id: l.id,
           quantity: String(l.qty),
-          note: tableLabel(t),
+          note,
         })),
       },
       checkout_options: {
