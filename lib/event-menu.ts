@@ -8,7 +8,8 @@ export type EventItem = {
   id: string;
   name: string;
   en: string;
-  category: 'wine' | 'beer' | 'coffee' | 'soft';
+  category: 'alcohol' | 'nonalc' | 'coffee';
+  note?: string; // 産地・品種など（任意）
   price: number; // 表示価格（税込）
   square?: string;
   options?: EventOption[]; // HOT / ICE など
@@ -17,19 +18,15 @@ export type EventItem = {
 export const EVENT_TITLE = 'Drink Menu';
 
 export const EVENT_CATEGORIES: { key: EventItem['category']; label: string; en: string }[] = [
-  { key: 'wine', label: 'ワイン', en: 'Wine' },
-  { key: 'beer', label: 'ビール', en: 'Beer' },
+  { key: 'alcohol', label: 'アルコール', en: 'Alcohol' },
+  { key: 'nonalc', label: 'ノンアルコール', en: 'Non-Alcoholic' },
   { key: 'coffee', label: 'コーヒー・紅茶', en: 'Coffee & Tea' },
-  { key: 'soft', label: 'ソフトドリンク', en: 'Soft Drinks' },
 ];
 
 export const EVENT_MENU: EventItem[] = [
-  { id: 'sparkling', name: 'スパークリングワイン', en: 'Sparkling Wine', category: 'wine', price: 900 },
-  { id: 'sparkling-na', name: 'ノンアルコールスパークリング', en: 'Non-Alcoholic Sparkling', category: 'wine', price: 600 },
-  { id: 'wine-white', name: '白ワイン', en: 'White Wine', category: 'wine', price: 900 },
-  { id: 'wine-red', name: '赤ワイン', en: 'Red Wine', category: 'wine', price: 900 },
-  { id: 'beer', name: 'ビール', en: 'Beer', category: 'beer', price: 700 },
-  { id: 'beer-na', name: 'ノンアルコールビール', en: 'Non-Alcoholic Beer', category: 'beer', price: 600 },
+  { id: 'wine-white', name: '白ワイン', en: 'White Wine', category: 'alcohol', price: 900 },
+  { id: 'wine-red', name: '赤ワイン', en: 'Red Wine', category: 'alcohol', price: 900 },
+  { id: 'beer', name: 'ビール', en: 'Beer', category: 'alcohol', price: 700 },
   {
     id: 'coffee', name: 'コーヒー', en: 'Coffee', category: 'coffee', price: 600,
     options: [
@@ -47,9 +44,11 @@ export const EVENT_MENU: EventItem[] = [
     square: '7XKL223NYWAVJZPKKUVCSLKE', // TEA Lord Bergamot
     options: [{ key: 'hot', label: 'HOT' }],
   },
-  { id: 'orange', name: 'フレッシュオレンジジュース', en: 'Fresh Orange Juice', category: 'soft', price: 750 },
-  { id: 'ginger', name: '自家製ジンジャーエール', en: 'Homemade Ginger Ale', category: 'soft', price: 750, square: 'P7XTNZEVUE2TBJYWT326CMDH' },
-  { id: 'apple', name: 'アップルジュース', en: 'Apple Juice', category: 'soft', price: 250, square: 'VYW5T66EE27SMSQIQS2Q7LPA' },
+  { id: 'sparkling-na', name: 'ノンアルコールスパークリングワイン', en: 'Non-Alcoholic Sparkling Wine', category: 'nonalc', price: 600 },
+  { id: 'beer-na', name: 'ノンアルコールビール', en: 'Non-Alcoholic Beer', category: 'nonalc', price: 600 },
+  { id: 'orange', name: 'フレッシュオレンジジュース', en: 'Fresh Orange Juice', category: 'nonalc', price: 750 },
+  { id: 'ginger', name: '自家製ジンジャーエール', en: 'Homemade Ginger Ale', category: 'nonalc', price: 750, square: 'P7XTNZEVUE2TBJYWT326CMDH' },
+  { id: 'apple', name: 'アップルジュース', en: 'Apple Juice', category: 'nonalc', price: 250, square: 'VYW5T66EE27SMSQIQS2Q7LPA' },
 ];
 
 // カートのキー: "<itemId>" または "<itemId>:<optionKey>"

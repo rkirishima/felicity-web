@@ -31,7 +31,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
   const [sending, setSending] = useState(false);
   const [name, setName] = useState('');
   const [last, setLast] = useState<Record<string, number> | null>(null);
-  const [active, setActive] = useState<EventItem['category']>('wine');
+  const [active, setActive] = useState<EventItem['category']>('alcohol');
 
   useEffect(() => {
     try {
@@ -159,6 +159,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
                       <div style={{ fontSize: 12, color: C.sub, marginTop: 3 }}>
                         {item.en}　{yen(item.price)}
                       </div>
+                      {item.note && <div style={{ fontSize: 11, color: C.sub, marginTop: 2 }}>{item.note}</div>}
                     </div>
                     {!item.options?.length && <Stepper q={cart[item.id] || 0} onAdd={() => add(item.id, 1)} onSub={() => add(item.id, -1)} />}
                   </div>
