@@ -2,25 +2,68 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { tableLabel } from '@/lib/table-labels';
+import { EVENT_CATEGORIES, EVENT_MENU, EVENT_TITLE, resolveKey, type EventItem } from '@/lib/event-menu';
 
-type Variation = { id: string; name: string; price: number };
-type Item = { id: string; name: string; description: string; variations: Variation[] };
-
-const C = { bg: '#F6F3EE', card: '#FFFFFF', blue: '#A9C7DD', ink: '#3B4248', gray: '#8A9096', line: '#E4E1DB' };
+const C = {
+  bg: '#F3EFE7',
+  card: '#FFFFFF',
+  ink: '#2E3337',
+  sub: '#878C90',
+  blue: '#A9C7DD',
+  blueDeep: '#6F95B0',
+  line: '#E6E1D8',
+  sand: '#E9E1D2',
+};
+const serif = '"Cormorant Garamond", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif';
+const sans = '-apple-system, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif';
 const yen = (n: number) => `¥${n.toLocaleString('ja-JP')}`;
-const vLabel = (v: Variation) => (v.name === '通常' || v.name === 'Regular' ? '' : v.name);
+
+// 控えめな幾何学模様（八芒星）
+function Pattern() {
+  return (
+    <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, opacity: 0.18 }} aria-hidden>
+      <defs>
+        <pattern id="star" width="44" height="44" patternUnits="userSpaceOnUse">
+          <g fill="none" stroke="#6F95B0" strokeWidth="0.8">
+            <rect x="12" y="12" width="20" height="20" />
+            <rect x="12" y="12" width="20" height="20" transform="rotate(45 22 22)" />
+            <circle cx="22" cy="22" r="3" />
+          </g>
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#star)" />
+    </svg>
+  );
+}
+
+function Stepper({ q, onAdd, onSub }: { q: number; onAdd: () => void; onSub: () => void }) {
+  if (q === 0) {
+    return (
+      <button onClick={onAdd} aria-label="追加" style={{ ...round, background: C.ink, color: '#fff', border: 0 }}>
+        ＋
+      </button>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: C.sand, borderRadius: 999, padding: 3 }}>
+      <button onClick={onSub} aria-label="減らす" style={{ ...round, width: 34, height: 34, background: '#fff', border: 0 }}>−</button>
+      <span style={{ minWidth: 22, textAlign: 'center', fontWeight: 700, fontSize: 16 }}>{q}</span>
+      <button onClick={onAdd} aria-label="追加" style={{ ...round, width: 34, height: 34, background: C.ink, color: '#fff', border: 0 }}>＋</button>
+    </div>
+  );
+}
 
 export default function TableMenu({ initialTable }: { initialTable: string }) {
   const [table, setTable] = useState(initialTable);
   const [tableInput, setTableInput] = useState('');
-  const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState('');
   const [cart, setCart] = useState<Record<string, number>>({});
   const [sending, setSending] = useState(false);
   const [name, setName] = useState('');
   const [last, setLast] = useState<Record<string, number> | null>(null);
+  const [active, setActive] = useState<EventItem['category']>('wine');
 
-  // 端末に記憶：テーブル・名前・前回の注文（QRを読み直さなくても続けて頼める）
+  // 端末に記憶：テーブル・名前・前回の注文
   useEffect(() => {
     try {
       if (initialTable) localStorage.setItem('ft_table', initialTable);
@@ -29,42 +72,34 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
         if (t) setTable(t);
       }
       setName(localStorage.getItem('ft_name') || '');
-      const l = localStorage.getItem('ft_last');
+      const l = localStorage.getItem('ft_last2');
       if (l) setLast(JSON.parse(l));
     } catch {}
   }, [initialTable]);
 
-  useEffect(() => {
-    fetch('/api/table/menu')
-      .then((r) => r.json())
-      .then((d) => (d.items ? setItems(d.items) : setErr('メニューを読み込めませんでした')))
-      .catch(() => setErr('メニューを読み込めませんでした'));
-  }, []);
-
-  const vmap = useMemo(() => {
-    const m = new Map<string, { item: Item; v: Variation }>();
-    items?.forEach((item) => item.variations.forEach((v) => m.set(v.id, { item, v })));
-    return m;
-  }, [items]);
-
-  const lines = Object.entries(cart).filter(([, q]) => q > 0);
+  const lines = Object.entries(cart).filter(([k, q]) => q > 0 && resolveKey(k));
   const count = lines.reduce((s, [, q]) => s + q, 0);
-  const total = lines.reduce((s, [id, q]) => s + (vmap.get(id)?.v.price || 0) * q, 0);
-  const add = (id: string, d: number) => setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(20, (c[id] || 0) + d)) }));
+  const total = lines.reduce((s, [k, q]) => s + resolveKey(k)!.price * q, 0);
+  const add = (k: string, d: number) => setCart((c) => ({ ...c, [k]: Math.max(0, Math.min(20, (c[k] || 0) + d)) }));
+
+  const lastValid = useMemo(
+    () => (last ? Object.entries(last).filter(([k, q]) => q > 0 && resolveKey(k)) : []),
+    [last]
+  );
 
   async function checkout() {
     setSending(true);
     setErr('');
     try {
       localStorage.setItem('ft_name', name);
-      localStorage.setItem('ft_last', JSON.stringify(Object.fromEntries(lines)));
+      localStorage.setItem('ft_last2', JSON.stringify(Object.fromEntries(lines)));
       localStorage.setItem('ft_table', table);
     } catch {}
     try {
       const r = await fetch('/api/table/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ table, name, items: lines.map(([variationId, qty]) => ({ variationId, qty })) }),
+        body: JSON.stringify({ table, name, items: lines.map(([key, qty]) => ({ key, qty })) }),
       });
       const d = await r.json();
       if (d.url) {
@@ -80,20 +115,17 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
 
   if (!table) {
     return (
-      <main style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-        <h1 style={{ fontSize: 22, letterSpacing: 2, marginTop: 40 }}>FELICITY</h1>
-        <p style={{ marginTop: 24 }}>テーブル番号を入力してください</p>
+      <main style={{ minHeight: '100vh', background: C.bg, color: C.ink, padding: 28, fontFamily: sans }}>
+        <div style={{ fontFamily: serif, fontSize: 30, letterSpacing: 6, marginTop: 48 }}>FELICITY</div>
+        <p style={{ marginTop: 28 }}>テーブルのQRコードを読み込んでください。</p>
         <input
-          inputMode="numeric"
           value={tableInput}
           onChange={(e) => setTableInput(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 4))}
-          style={{ marginTop: 12, fontSize: 28, padding: '10px 14px', width: 140, borderRadius: 12, border: `1px solid ${C.line}` }}
+          placeholder="テーブル番号"
+          inputMode="numeric"
+          style={{ marginTop: 12, fontSize: 20, padding: '10px 14px', width: 180, borderRadius: 12, border: `1px solid ${C.line}` }}
         />
-        <button
-          disabled={!tableInput}
-          onClick={() => setTable(tableInput)}
-          style={{ display: 'block', marginTop: 16, padding: '12px 28px', borderRadius: 999, border: 0, background: C.ink, color: '#fff', fontSize: 16, opacity: tableInput ? 1 : 0.4 }}
-        >
+        <button disabled={!tableInput} onClick={() => setTable(tableInput)} style={{ ...cta, marginTop: 14, width: 180, opacity: tableInput ? 1 : 0.4 }}>
           メニューへ
         </button>
       </main>
@@ -101,78 +133,135 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
   }
 
   return (
-    <main style={{ minHeight: '100vh', background: C.bg, color: C.ink, fontFamily: 'system-ui, sans-serif', paddingBottom: 120 }}>
-      <header style={{ position: 'sticky', top: 0, background: C.bg, padding: '18px 20px 12px', borderBottom: `1px solid ${C.line}`, zIndex: 5 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <span style={{ fontSize: 18, letterSpacing: 3, fontWeight: 600 }}>FELICITY</span>
-          <span style={{ fontSize: 14, background: C.blue, padding: '4px 12px', borderRadius: 999 }}>{tableLabel(table)}</span>
+    <main style={{ minHeight: '100vh', background: C.bg, color: C.ink, fontFamily: sans, paddingBottom: 140 }}>
+      {/* Hero */}
+      <header style={{ position: 'relative', overflow: 'hidden', background: '#E7EEF3', padding: '28px 22px 22px', borderBottom: `1px solid ${C.line}` }}>
+        <Pattern />
+        <div style={{ position: 'relative' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontFamily: serif, fontSize: 15, letterSpacing: 5 }}>FELICITY</span>
+            <span style={{ fontSize: 12, background: '#fff', padding: '5px 12px', borderRadius: 999, border: `1px solid ${C.line}` }}>
+              {tableLabel(table)}
+            </span>
+          </div>
+          <div style={{ fontFamily: serif, fontSize: 38, lineHeight: 1.05, marginTop: 22, fontStyle: 'italic' }}>{EVENT_TITLE}</div>
+          <div style={{ fontSize: 13, letterSpacing: 3, color: C.blueDeep, marginTop: 6 }}>DRINK MENU</div>
+          <p style={{ fontSize: 12, color: C.sub, margin: '12px 0 0', lineHeight: 1.6 }}>
+            お好きなドリンクを選んで、その場でお支払いください。
+            <br />
+            お席までお持ちします。
+          </p>
         </div>
-        <p style={{ fontSize: 12, color: C.gray, margin: '6px 0 0' }}>ドリンクを選んで、そのままお支払いください。お席までお持ちします。</p>
       </header>
 
-      <div style={{ padding: '12px 16px 0' }}>
+      {/* Name + repeat */}
+      <section style={{ padding: '16px 16px 4px' }}>
+        <label style={{ fontSize: 11, letterSpacing: 2, color: C.sub }}>YOUR NAME（任意・お届けの目印）</label>
         <input
           value={name}
           onChange={(e) => setName(e.target.value.slice(0, 20))}
-          placeholder="お名前（任意・お届けの目印に）"
-          style={{ width: '100%', boxSizing: 'border-box', padding: '11px 14px', borderRadius: 12, border: `1px solid ${C.line}`, fontSize: 16, background: '#fff' }}
+          placeholder="例：ゆうこ"
+          style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 6, padding: '12px 14px', borderRadius: 12, border: `1px solid ${C.line}`, fontSize: 16, background: '#fff', color: C.ink }}
         />
-        {last && items && count === 0 && Object.keys(last).some((id) => vmap.has(id)) && (
+        {lastValid.length > 0 && count === 0 && (
           <button
-            onClick={() => setCart(Object.fromEntries(Object.entries(last).filter(([id]) => vmap.has(id))))}
-            style={{ marginTop: 10, width: '100%', padding: 13, borderRadius: 999, border: `1px solid ${C.ink}`, background: '#fff', color: C.ink, fontSize: 15, fontWeight: 600 }}
+            onClick={() => setCart(Object.fromEntries(lastValid))}
+            style={{ marginTop: 12, width: '100%', textAlign: 'left', padding: '13px 16px', borderRadius: 14, border: `1px solid ${C.blue}`, background: '#F2F7FA', color: C.ink, fontSize: 14 }}
           >
-            ↻ 前回と同じものをもう一度（
-            {Object.entries(last).filter(([id]) => vmap.has(id)).map(([id, q]) => `${vmap.get(id)!.item.name}×${q}`).join('、')}）
+            <span style={{ fontWeight: 700 }}>↻ もう一杯（前回と同じ）</span>
+            <span style={{ display: 'block', fontSize: 12, color: C.sub, marginTop: 3 }}>
+              {lastValid.map(([k, q]) => `${resolveKey(k)!.label}×${q}`).join('、')}
+            </span>
           </button>
         )}
-      </div>
+      </section>
+
+      {/* Category nav */}
+      <nav style={{ position: 'sticky', top: 0, zIndex: 5, background: C.bg, padding: '12px 16px', display: 'flex', gap: 8, overflowX: 'auto', borderBottom: `1px solid ${C.line}` }}>
+        {EVENT_CATEGORIES.map((c) => (
+          <a
+            key={c.key}
+            href={`#cat-${c.key}`}
+            onClick={() => setActive(c.key)}
+            style={{
+              flex: '0 0 auto', textDecoration: 'none', fontSize: 13, padding: '8px 14px', borderRadius: 999,
+              background: active === c.key ? C.ink : '#fff', color: active === c.key ? '#fff' : C.ink, border: `1px solid ${active === c.key ? C.ink : C.line}`,
+            }}
+          >
+            {c.label}
+          </a>
+        ))}
+      </nav>
 
       {err && <p style={{ margin: 16, padding: 12, background: '#FBE9E7', borderRadius: 10, fontSize: 14 }}>{err}</p>}
-      {!items && !err && <p style={{ padding: 20, color: C.gray }}>読み込み中…</p>}
 
-      <div style={{ padding: '8px 16px' }}>
-        {items?.map((item) => (
-          <div key={item.id} style={{ background: C.card, borderRadius: 14, padding: '14px 16px', marginTop: 10, border: `1px solid ${C.line}` }}>
-            <div style={{ fontSize: 16, fontWeight: 600 }}>{item.name}</div>
-            {item.variations.map((v) => {
-              const q = cart[v.id] || 0;
-              return (
-                <div key={v.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-                  <span style={{ fontSize: 14, color: C.gray }}>
-                    {vLabel(v) && <span style={{ color: C.ink, marginRight: 8 }}>{vLabel(v)}</span>}
-                    {yen(v.price)}
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    {q > 0 && (
-                      <>
-                        <button onClick={() => add(v.id, -1)} style={btn(false)}>−</button>
-                        <span style={{ minWidth: 18, textAlign: 'center', fontWeight: 600 }}>{q}</span>
-                      </>
-                    )}
-                    <button onClick={() => add(v.id, 1)} style={btn(true)}>＋</button>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+      {EVENT_CATEGORIES.map((c) => {
+        const items = EVENT_MENU.filter((i) => i.category === c.key);
+        if (!items.length) return null;
+        return (
+          <section key={c.key} id={`cat-${c.key}`} style={{ padding: '22px 16px 0', scrollMarginTop: 64 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 10 }}>
+              <h2 style={{ fontFamily: serif, fontSize: 24, fontWeight: 500, margin: 0, fontStyle: 'italic' }}>{c.en}</h2>
+              <span style={{ fontSize: 12, color: C.sub }}>{c.label}</span>
+            </div>
+            <div style={{ background: C.card, borderRadius: 18, border: `1px solid ${C.line}`, overflow: 'hidden' }}>
+              {items.map((item, idx) => {
+                const opts = item.options || [];
+                return (
+                  <div key={item.id} style={{ padding: '16px 16px', borderTop: idx ? `1px solid ${C.line}` : 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                      <div>
+                        <div style={{ fontSize: 16, fontWeight: 600 }}>{item.name}</div>
+                        <div style={{ fontFamily: serif, fontSize: 14, color: C.sub, fontStyle: 'italic' }}>{item.en}</div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <div style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap' }}>{yen(item.price)}</div>
+                        {!item.options?.length && <Stepper q={cart[item.id] || 0} onAdd={() => add(item.id, 1)} onSub={() => add(item.id, -1)} />}
+                      </div>
+                    </div>
+                    {!!item.options?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+                      {opts.map((o) => {
+                        const k = `${item.id}:${o.key}`;
+                        const q = cart[k] || 0;
+                        return (
+                          <div key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            {(
+                              <span style={{
+                                fontSize: 11, letterSpacing: 2, fontWeight: 700, padding: '4px 10px', borderRadius: 999,
+                                background: o.key === 'ice' ? '#E3EEF5' : '#F3E6DA', color: o.key === 'ice' ? C.blueDeep : '#A26B46',
+                              }}>
+                                {o.label}
+                              </span>
+                            )}
+                            <Stepper q={q} onAdd={() => add(k, 1)} onSub={() => add(k, -1)} />
+                          </div>
+                        );
+                      })}
+                    </div>}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
 
+      <p style={{ textAlign: 'center', fontSize: 11, color: C.sub, marginTop: 28 }}>20歳未満の方・お車の方へのアルコールの提供はいたしません。</p>
+
+      {/* Bottom bar */}
       {count > 0 && (
-        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: '#fff', borderTop: `1px solid ${C.line}` }}>
-          <div style={{ fontSize: 13, color: C.gray, marginBottom: 8 }}>
-            {lines.map(([id, q]) => {
-              const e = vmap.get(id);
-              return e ? `${e.item.name}${vLabel(e.v) ? `（${vLabel(e.v)}）` : ''}×${q}` : '';
-            }).join('、')}
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 10, padding: '12px 16px calc(14px + env(safe-area-inset-bottom))', background: 'rgba(255,255,255,0.96)', backdropFilter: 'blur(8px)', borderTop: `1px solid ${C.line}` }}>
+          <div style={{ fontSize: 12, color: C.sub, marginBottom: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {lines.map(([k, q]) => `${resolveKey(k)!.label}×${q}`).join('　')}
           </div>
-          <button
-            onClick={checkout}
-            disabled={sending}
-            style={{ width: '100%', padding: '15px', borderRadius: 999, border: 0, background: C.ink, color: '#fff', fontSize: 17, fontWeight: 600, opacity: sending ? 0.5 : 1 }}
-          >
-            {sending ? '決済画面へ移動中…' : `${count}点 ${yen(total)} を支払う`}
+          <button onClick={checkout} disabled={sending} style={{ ...cta, opacity: sending ? 0.5 : 1 }}>
+            {sending ? '決済画面へ移動中…' : (
+              <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ background: C.blue, color: C.ink, borderRadius: 999, minWidth: 26, height: 26, lineHeight: '26px', fontSize: 14 }}>{count}</span>
+                <span>注文して支払う</span>
+                <span>{yen(total)}</span>
+              </span>
+            )}
           </button>
         </div>
       )}
@@ -180,9 +269,9 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
   );
 }
 
-function btn(primary: boolean): React.CSSProperties {
-  return {
-    width: 36, height: 36, borderRadius: 999, fontSize: 18, lineHeight: '34px', padding: 0,
-    border: primary ? 0 : '1px solid #D5D2CC', background: primary ? '#A9C7DD' : '#fff', color: '#3B4248',
-  };
-}
+const round: React.CSSProperties = {
+  width: 40, height: 40, borderRadius: 999, fontSize: 18, lineHeight: '38px', padding: 0, cursor: 'pointer', color: '#2E3337',
+};
+const cta: React.CSSProperties = {
+  display: 'block', width: '100%', padding: '15px 18px', borderRadius: 999, border: 0, background: '#2E3337', color: '#fff', fontSize: 16, fontWeight: 600,
+};

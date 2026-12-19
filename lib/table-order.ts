@@ -109,12 +109,10 @@ export async function getRecentTableOrders(): Promise<TableOrder[]> {
       createdAt: o.created_at,
       paid,
       total: Number(o.total_money?.amount || 0),
-      items: (o.line_items || []).map((li: any) => ({
-        name: li.variation_name && li.variation_name !== '通常' && li.variation_name !== 'Regular'
-          ? `${li.name}（${li.variation_name}）`
-          : li.name,
-        qty: parseInt(li.quantity, 10) || 1,
-      })),
+      items: (o.line_items || []).map((li: any) => {
+        const temp = /^【(.+?)】/.exec(li.note || '')?.[1];
+        return { name: temp ? `${li.name}（${temp}）` : li.name, qty: parseInt(li.quantity, 10) || 1 };
+      }),
     });
   }
   return out;

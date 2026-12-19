@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import { getDrinkMenu, sq } from '@/lib/table-order';
+import { sq } from '@/lib/table-order';
+import { resolveKey } from '@/lib/event-menu';
 import { tableLabel } from '@/lib/table-labels';
 
 export const dynamic = 'force-dynamic';
@@ -11,19 +12,16 @@ export async function POST(req: NextRequest) {
     const { table, items, name } = (await req.json()) as {
       table?: string;
       name?: string;
-      items?: { variationId: string; qty: number }[];
+      items?: { key: string; qty: number }[];
     };
     const t = String(table || '').replace(/[^0-9A-Za-z]/g, '').slice(0, 4);
     if (!t) return NextResponse.json({ error: 'テーブル番号がありません' }, { status: 400 });
     if (!items?.length) return NextResponse.json({ error: '商品が選ばれていません' }, { status: 400 });
 
-    // メニューに載っているバリエーションだけ受け付ける
-    const menu = await getDrinkMenu();
-    const allowed = new Set(menu.flatMap((m) => m.variations.map((v) => v.id)));
+    // イベントメニューに載っているものだけ受け付ける
     const lines = items
-      .filter((i) => allowed.has(i.variationId))
-      .map((i) => ({ id: i.variationId, qty: Math.min(Math.max(Math.floor(i.qty || 0), 0), 20) }))
-      .filter((i) => i.qty > 0);
+      .map((i) => ({ r: resolveKey(String(i.key)), qty: Math.min(Math.max(Math.floor(i.qty || 0), 0), 20) }))
+      .filter((i): i is { r: NonNullable<ReturnType<typeof resolveKey>>; qty: number } => !!i.r && i.qty > 0);
     if (!lines.length) return NextResponse.json({ error: '商品が無効です' }, { status: 400 });
 
     const who = String(name || '').replace(/[\r\n｜|]/g, ' ').trim().slice(0, 20);
@@ -39,11 +37,18 @@ export async function POST(req: NextRequest) {
         location_id: process.env.SQUARE_LOCATION_ID,
         reference_id: `TBL${t}-${token}`,
         ...(withTicket && { ticket_name: ticketName }),
-        line_items: lines.map((l) => ({
-          catalog_object_id: l.id,
-          quantity: String(l.qty),
-          note,
-        })),
+        line_items: lines.map(({ r, qty }) => {
+          // HOT/ICE はメモの先頭に【】で（カタログ商品は名前を変えられないため）
+          const temp = r.option && r.item.options!.length > 1 ? `【${r.option.label}】` : '';
+          return r.square
+            ? { catalog_object_id: r.square, quantity: String(qty), note: temp + note }
+            : {
+                name: r.label,
+                quantity: String(qty),
+                base_price_money: { amount: r.price, currency: 'JPY' },
+                note,
+              };
+        }),
       },
       checkout_options: {
         redirect_url: `${origin}/table/done?t=${encodeURIComponent(t)}&k=${token}`,
