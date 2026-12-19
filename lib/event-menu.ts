@@ -14,7 +14,7 @@ export type EventItem = {
   options?: EventOption[]; // HOT / ICE など
 };
 
-export const EVENT_TITLE = 'Persian Night';
+export const EVENT_TITLE = 'Drink Menu';
 
 export const EVENT_CATEGORIES: { key: EventItem['category']; label: string; en: string }[] = [
   { key: 'wine', label: 'ワイン', en: 'Wine' },
