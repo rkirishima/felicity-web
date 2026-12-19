@@ -31,11 +31,14 @@ export async function POST(req: NextRequest) {
     const token = randomUUID().replace(/-/g, '').slice(0, 16);
     const origin = req.nextUrl.origin;
 
-    const data = await sq('/online-checkout/payment-links', {
+    // ticket_name → KDS（felicity-kds）の「席」欄に出る
+    const ticketName = (who ? `${tableLabel(t)} ${who}` : tableLabel(t)).slice(0, 30);
+    const build = (withTicket: boolean) => ({
       idempotency_key: randomUUID(),
       order: {
         location_id: process.env.SQUARE_LOCATION_ID,
         reference_id: `TBL${t}-${token}`,
+        ...(withTicket && { ticket_name: ticketName }),
         line_items: lines.map((l) => ({
           catalog_object_id: l.id,
           quantity: String(l.qty),
@@ -47,6 +50,15 @@ export async function POST(req: NextRequest) {
         ask_for_shipping_address: false,
       },
     });
+
+    let data;
+    try {
+      data = await sq('/online-checkout/payment-links', build(true));
+    } catch (e) {
+      // ticket_name が受け付けられない場合でも注文は通す
+      console.warn('[table/checkout] retry without ticket_name', e);
+      data = await sq('/online-checkout/payment-links', build(false));
+    }
 
     const url = data.payment_link?.url;
     if (!url) throw new Error('no payment link url');
