@@ -9,9 +9,10 @@ export const dynamic = 'force-dynamic';
 // テーブル注文 → Square Payment Link を作ってURLを返す
 export async function POST(req: NextRequest) {
   try {
-    const { table, items, name } = (await req.json()) as {
+    const { table, items, name, email } = (await req.json()) as {
       table?: string;
       name?: string;
+      email?: string;
       items?: { key: string; qty: number }[];
     };
     const t = String(table || '').replace(/[^0-9A-Za-z]/g, '').slice(0, 4);
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest) {
 
     const who = String(name || '').replace(/[\r\n｜|]/g, ' ').trim().slice(0, 20);
     const note = who ? `${tableLabel(t)}｜${who}` : tableLabel(t);
+    const buyerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '')) ? String(email).slice(0, 100) : '';
     const token = randomUUID().replace(/-/g, '').slice(0, 16);
     const origin = req.nextUrl.origin;
 
@@ -50,6 +52,7 @@ export async function POST(req: NextRequest) {
               };
         }),
       },
+      ...(buyerEmail && { pre_populated_data: { buyer_email: buyerEmail } }),
       checkout_options: {
         redirect_url: `${origin}/table/done?t=${encodeURIComponent(t)}&k=${token}`,
         ask_for_shipping_address: false,

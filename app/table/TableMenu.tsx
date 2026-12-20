@@ -30,6 +30,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [sending, setSending] = useState(false);
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [last, setLast] = useState<Record<string, number> | null>(null);
   const [active, setActive] = useState<EventItem['category']>('alcohol');
 
@@ -41,6 +42,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
         if (t) setTable(t);
       }
       setName(localStorage.getItem('ft_name') || '');
+      setEmail(localStorage.getItem('ft_email') || '');
       const l = localStorage.getItem('ft_last2');
       if (l) setLast(JSON.parse(l));
     } catch {}
@@ -57,6 +59,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
     setErr('');
     try {
       localStorage.setItem('ft_name', name);
+      localStorage.setItem('ft_email', email);
       localStorage.setItem('ft_last2', JSON.stringify(Object.fromEntries(lines)));
       localStorage.setItem('ft_table', table);
     } catch {}
@@ -64,7 +67,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
       const r = await fetch('/api/table/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ table, name, items: lines.map(([key, qty]) => ({ key, qty })) }),
+        body: JSON.stringify({ table, name, email, items: lines.map(([key, qty]) => ({ key, qty })) }),
       });
       const d = await r.json();
       if (d.url) {
@@ -112,6 +115,16 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
 
       <section style={{ padding: '0 24px' }}>
         <input value={name} onChange={(e) => setName(e.target.value.slice(0, 20))} placeholder="お名前（任意）" style={field} />
+        <input
+          value={email}
+          onChange={(e) => setEmail(e.target.value.trim().slice(0, 100))}
+          placeholder="レシート用メール（任意）"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          style={{ ...field, marginTop: 4 }}
+        />
+        <p style={{ fontSize: 10, color: C.sub, margin: '6px 0 0' }}>入力するとレシートがメールで届きます。次回からは自動で入ります。</p>
         {lastValid.length > 0 && count === 0 && (
           <button
             onClick={() => setCart(Object.fromEntries(lastValid))}
