@@ -72,5 +72,5 @@ export const STOCK_LIMITS: Record<string, { limit: number; since: string }> = {
   'sparkling-na': { limit: 0, since: '2026-12-20T09:30:00Z' },
   beer: { limit: 3, since: '2026-12-20T10:33:00Z' },
   'beer-na': { limit: 2, since: '2026-12-20T10:33:00Z' },
-  'wine-white': { limit: 6, since: '2026-12-20T10:34:00Z' },
+  'wine-white': { limit: 0, since: '2026-12-20T10:34:00Z' },
 };
