@@ -6,31 +6,60 @@ import { tableLabel } from '@/lib/table-labels';
 type Order = { id: string; table: string; name?: string; createdAt: string; total: number; items: { name: string; qty: number }[] };
 const KEY = 'felicity_table_done';
 
+let ctx: AudioContext | null = null;
+function unlockAudio() {
+  try {
+    if (!ctx) ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+  } catch {}
+}
 function beep() {
   try {
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    unlockAudio();
+    if (!ctx) return;
+    const c = ctx;
     [0, 0.25].forEach((t) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
+      const o = c.createOscillator();
+      const g = c.createGain();
       o.frequency.value = 880;
-      o.connect(g); g.connect(ctx.destination);
-      g.gain.setValueAtTime(0.3, ctx.currentTime + t);
-      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.18);
+      o.connect(g); g.connect(c.destination);
+      g.gain.setValueAtTime(0.3, c.currentTime + t);
+      o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.18);
     });
   } catch {}
 }
+
+const SOUND_KEY = 'felicity_table_sound';
 
 export default function Bar() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [showDone, setShowDone] = useState(false);
   const [sound, setSound] = useState(false);
+  const [wantSound, setWantSound] = useState(false); // 前回ONにしていた → 最初のタップで自動ON
   const [err, setErr] = useState(false);
   const seen = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     try { setDone(new Set(JSON.parse(localStorage.getItem(KEY) || '[]'))); } catch {}
+    try { if (localStorage.getItem(SOUND_KEY) === '1') setWantSound(true); } catch {}
   }, []);
+
+  // リロード後：画面のどこかを1回タップしたら音ONに戻す（ブラウザの自動再生制限のため）
+  useEffect(() => {
+    if (!wantSound || sound) return;
+    const on = () => { unlockAudio(); setSound(true); setWantSound(false); };
+    document.addEventListener('pointerdown', on, { once: true });
+    return () => document.removeEventListener('pointerdown', on);
+  }, [wantSound, sound]);
+
+  const toggleSound = () => {
+    const next = !sound;
+    setSound(next);
+    setWantSound(false);
+    try { localStorage.setItem(SOUND_KEY, next ? '1' : '0'); } catch {}
+    if (next) beep();
+  };
 
   useEffect(() => {
     let stop = false;
@@ -69,9 +98,14 @@ export default function Bar() {
     <main style={{ minHeight: '100vh', background: '#2B3035', color: '#fff', fontFamily: 'system-ui, sans-serif', padding: 16 }}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <h1 style={{ fontSize: 20, margin: 0, flex: 1 }}>テーブル注文 {err && <span style={{ color: '#F7A' }}>（接続エラー）</span>}</h1>
-        <button onClick={() => { setSound(true); beep(); }} style={pill(sound)}>{sound ? '🔔 音ON' : '🔕 タップで音ON'}</button>
+        <button onClick={(e) => { e.stopPropagation(); toggleSound(); }} onPointerDown={(e) => e.stopPropagation()} style={pill(sound)}>{sound ? '🔔 音ON' : '🔕 タップで音ON'}</button>
         <button onClick={() => setShowDone((v) => !v)} style={pill(showDone)}>{showDone ? '未提供を見る' : `提供済み`}</button>
       </div>
+      {wantSound && !sound && (
+        <div style={{ marginTop: 12, padding: '14px 16px', borderRadius: 12, background: '#A9C7DD', color: '#2B3035', fontSize: 16, fontWeight: 600, textAlign: 'center' }}>
+          画面のどこかをタップすると音がONになります
+        </div>
+      )}
       {list.length === 0 && <p style={{ opacity: 0.6, marginTop: 40, textAlign: 'center' }}>{showDone ? '提供済みはまだありません' : '未提供の注文はありません'}</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12, marginTop: 16 }}>
         {list.map((o) => (
