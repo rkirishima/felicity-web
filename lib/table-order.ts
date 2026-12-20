@@ -141,3 +141,24 @@ export async function notifyTableOrder(o: TableOrder): Promise<void> {
     console.error('[table-order] telegram failed', e);
   }
 }
+
+import { EVENT_MENU, STOCK_LIMITS } from './event-menu';
+
+// 残り杯数（制限のある商品だけ）
+export async function getRemaining(): Promise<Record<string, number>> {
+  const ids = Object.keys(STOCK_LIMITS);
+  if (!ids.length) return {};
+  const orders = await getRecentTableOrders();
+  const out: Record<string, number> = {};
+  for (const id of ids) {
+    const { limit, since } = STOCK_LIMITS[id];
+    const name = EVENT_MENU.find((m) => m.id === id)?.name;
+    let sold = 0;
+    for (const o of orders) {
+      if (new Date(o.createdAt) < new Date(since)) continue;
+      for (const it of o.items) if (name && it.name.startsWith(name)) sold += it.qty;
+    }
+    out[id] = Math.max(0, limit - sold);
+  }
+  return out;
+}

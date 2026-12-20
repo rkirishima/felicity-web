@@ -66,3 +66,8 @@ export function resolveKey(key: string) {
     square: option?.square ?? item.square,
   };
 }
+
+// 残り杯数の制限（テーブル注文で since 以降に売れた数で判定）
+export const STOCK_LIMITS: Record<string, { limit: number; since: string }> = {
+  'sparkling-na': { limit: 0, since: '2026-12-20T09:30:00Z' },
+};

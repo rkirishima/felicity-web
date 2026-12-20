@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import { sq } from '@/lib/table-order';
+import { sq, getRemaining } from '@/lib/table-order';
 import { resolveKey } from '@/lib/event-menu';
 import { tableLabel } from '@/lib/table-labels';
 
@@ -23,6 +23,17 @@ export async function POST(req: NextRequest) {
     const lines = items
       .map((i) => ({ r: resolveKey(String(i.key)), qty: Math.min(Math.max(Math.floor(i.qty || 0), 0), 20) }))
       .filter((i): i is { r: NonNullable<ReturnType<typeof resolveKey>>; qty: number } => !!i.r && i.qty > 0);
+    // 残り杯数チェック
+    const remaining = await getRemaining().catch(() => ({} as Record<string, number>));
+    for (const { r, qty } of lines) {
+      const left = remaining[r.item.id];
+      if (left !== undefined && qty > left) {
+        return NextResponse.json(
+          { error: left === 0 ? `${r.item.name}は売り切れました` : `${r.item.name}は残り${left}杯です` },
+          { status: 409 }
+        );
+      }
+    }
     if (!lines.length) return NextResponse.json({ error: '商品が無効です' }, { status: 400 });
 
     const who = String(name || '').replace(/[\r\n｜|]/g, ' ').trim().slice(0, 20);

@@ -32,6 +32,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [last, setLast] = useState<Record<string, number> | null>(null);
+  const [remaining, setRemaining] = useState<Record<string, number>>({});
   const [active, setActive] = useState<EventItem['category']>('alcohol');
 
   useEffect(() => {
@@ -48,10 +49,22 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
     } catch {}
   }, [initialTable]);
 
+  useEffect(() => {
+    const load = () => fetch('/api/table/stock', { cache: 'no-store' }).then((r) => r.json()).then((d) => setRemaining(d.remaining || {})).catch(() => {});
+    load();
+    const id = setInterval(load, 30000);
+    return () => clearInterval(id);
+  }, []);
+
   const lines = Object.entries(cart).filter(([k, q]) => q > 0 && resolveKey(k));
   const count = lines.reduce((s, [, q]) => s + q, 0);
   const total = lines.reduce((s, [k, q]) => s + resolveKey(k)!.price * q, 0);
-  const add = (k: string, d: number) => setCart((c) => ({ ...c, [k]: Math.max(0, Math.min(20, (c[k] || 0) + d)) }));
+  const add = (k: string, d: number) =>
+    setCart((c) => {
+      const left = remaining[k.split(':')[0]];
+      const max = left === undefined ? 20 : left;
+      return { ...c, [k]: Math.max(0, Math.min(max, (c[k] || 0) + d)) };
+    });
   const lastValid = useMemo(() => (last ? Object.entries(last).filter(([k, q]) => q > 0 && resolveKey(k)) : []), [last]);
 
   async function checkout() {
@@ -171,10 +184,13 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
                       <div style={{ fontSize: 16 }}>{item.name}</div>
                       <div style={{ fontSize: 12, color: C.sub, marginTop: 3 }}>
                         {item.en}　{yen(item.price)}
+                        {remaining[item.id] > 0 && <span style={{ marginLeft: 8, color: '#C0392B' }}>残り{remaining[item.id]}杯</span>}
                       </div>
                       {item.note && <div style={{ fontSize: 11, color: C.sub, marginTop: 2 }}>{item.note}</div>}
                     </div>
-                    {!item.options?.length && <Stepper q={cart[item.id] || 0} onAdd={() => add(item.id, 1)} onSub={() => add(item.id, -1)} />}
+                    {!item.options?.length && (remaining[item.id] === 0 && !cart[item.id]
+                      ? <span style={{ fontFamily: futura, fontSize: 11, letterSpacing: 2, color: C.sub }}>SOLD OUT</span>
+                      : <Stepper q={cart[item.id] || 0} onAdd={() => add(item.id, 1)} onSub={() => add(item.id, -1)} />)}
                   </div>
                   {!!item.options?.length && (
                     <div style={{ marginTop: 12 }}>
