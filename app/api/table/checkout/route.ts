@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
 
     // ticket_name → KDS（felicity-kds）の「席」欄に出る
     const ticketName = (who ? `${tableLabel(t)} ${who}` : tableLabel(t)).slice(0, 30);
-    const build = (withTicket: boolean) => ({
+    const build = (withTicket: boolean, withEmail: boolean) => ({
       idempotency_key: randomUUID(),
       order: {
         location_id: process.env.SQUARE_LOCATION_ID,
@@ -52,21 +52,29 @@ export async function POST(req: NextRequest) {
               };
         }),
       },
-      ...(buyerEmail && { pre_populated_data: { buyer_email: buyerEmail } }),
+      ...(withEmail && buyerEmail && { pre_populated_data: { buyer_email: buyerEmail } }),
       checkout_options: {
         redirect_url: `${origin}/table/done?t=${encodeURIComponent(t)}&k=${token}`,
         ask_for_shipping_address: false,
       },
     });
 
-    let data;
-    try {
-      data = await sq('/online-checkout/payment-links', build(true));
-    } catch (e) {
-      // ticket_name が受け付けられない場合でも注文は通す
-      console.warn('[table/checkout] retry without ticket_name', e);
-      data = await sq('/online-checkout/payment-links', build(false));
+    // 失敗したら、メール → チケット名 の順に外して再試行（注文自体は必ず通す）
+    let data: any;
+    let lastErr: unknown;
+    const attempts: [boolean, boolean][] = buyerEmail
+      ? [[true, true], [true, false], [false, false]]
+      : [[true, false], [false, false]];
+    for (const [t2, e2] of attempts) {
+      try {
+        data = await sq('/online-checkout/payment-links', build(t2, e2));
+        break;
+      } catch (e) {
+        lastErr = e;
+        console.warn('[table/checkout] retry', { ticket: t2, email: e2 }, e);
+      }
     }
+    if (!data) throw lastErr;
 
     const url = data.payment_link?.url;
     if (!url) throw new Error('no payment link url');
