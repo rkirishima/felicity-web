@@ -168,7 +168,7 @@ export default function TableMenu({ initialTable }: { initialTable: string }) {
       {err && <p style={{ margin: '16px 24px', fontSize: 13, color: '#C0392B' }}>{err}</p>}
 
       {EVENT_CATEGORIES.map((c) => {
-        const items = EVENT_MENU.filter((i) => i.category === c.key);
+        const items = EVENT_MENU.filter((i) => i.category === c.key && !(remaining[i.id] === 0 && !cart[i.id]));
         if (!items.length) return null;
         return (
           <section key={c.key} id={`cat-${c.key}`} style={{ padding: '36px 24px 0', scrollMarginTop: 50 }}>
